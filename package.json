@@ -1,0 +1,11 @@
+{
+  "name": "kingdoms",
+  "version": "1.1.0",
+  "description": "Королевства — браузерная стратегия в духе Rise of Kingdoms (HTML5 canvas + Node.js мультиплеер, сохранение в SQLite)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": { "node": ">=16" },
+  "license": "MIT"
+}

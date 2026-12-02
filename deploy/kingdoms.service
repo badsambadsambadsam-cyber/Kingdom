@@ -1,0 +1,20 @@
+# systemd: /etc/systemd/system/kingdoms.service
+# Установка:  sudo cp deploy/kingdoms.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now kingdoms
+[Unit]
+Description=Kingdoms game server
+After=network.target
+
+[Service]
+Type=simple
+User=kingdoms
+WorkingDirectory=/opt/kingdoms
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+# сервер сохраняет мир в базу по SIGINT/SIGTERM
+KillSignal=SIGINT
+TimeoutStopSec=30
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

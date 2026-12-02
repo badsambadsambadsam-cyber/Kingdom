@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Королевства — админка</title>
+<style>
+  :root {
+    --bg: #14100b; --panel: #1f1912; --panel2: #271f16; --line: #3b2e1f; --line2: #4d3c27;
+    --text: #efe4cc; --muted: #a8977a; --gold: #d9a94b; --gold2: #f3d27a; --green: #4caf50; --red: #e0533d; --blue: #5b9bd5; --purple: #a46ad8;
+    --r: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--gold2); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  input, select, textarea { background: #120e09; border: 1px solid var(--line2); border-radius: 7px; padding: 6px 8px; min-width: 0; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #d9a94b66; border-color: var(--gold); }
+  input[type=number] { width: 100px; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gold); vertical-align: -4px; }
+  textarea { width: 100%; min-height: 70px; resize: vertical; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(#3a2d1d, #2b2115); border: 1px solid var(--line2); border-radius: 8px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: var(--gold); }
+  .btn.pri { background: linear-gradient(#e2b45a, #b8862c); color: #241703; border-color: #8a6420; font-weight: 700; }
+  .btn.ok { background: linear-gradient(#57a95a, #2f7a33); border-color: #1f5523; color: #fff; }
+  .btn.bad { background: linear-gradient(#d65a43, #a2321f); border-color: #6a1d10; color: #fff; }
+  .btn.sm { padding: 3px 8px; font-size: 12.5px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .muted { color: var(--muted); } .small { font-size: 12px; } .c { text-align: center; } .r { text-align: right; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+  .grid { display: grid; gap: 10px; }
+  .g2 { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .g4 { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
+  .card h3 { margin: 0 0 8px; font-size: 15px; color: var(--gold2); }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; }
+  .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  label.f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  label.f input, label.f select { color: var(--text); }
+  label.ck { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--panel); z-index: 1; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: #2a2116; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tbl { overflow: auto; max-height: 70vh; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #555; margin-right: 6px; vertical-align: 0; }
+  .dot.on { background: #4cd35a; box-shadow: 0 0 6px #4cd35a; }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 700; background: #3a2d1d; color: var(--gold2); margin-left: 4px; }
+  .tag.bot { background: #23324a; color: #9cc3f0; } .tag.ban { background: #5a1d14; color: #ffb3a6; } .tag.mute { background: #4a3a10; color: #ffe08a; }
+  /* каркас */
+  header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: linear-gradient(#2a2016, #1d1610); border-bottom: 2px solid #5b4626; }
+  header h1 { margin: 0; font: 700 18px Georgia, serif; color: var(--gold2); white-space: nowrap; }
+  header .sum { color: var(--muted); font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  nav { display: flex; gap: 4px; padding: 8px 12px; overflow-x: auto; border-bottom: 1px solid var(--line); background: #18130d; position: sticky; top: 50px; z-index: 19; }
+  nav button { background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 12px; cursor: pointer; color: var(--muted); white-space: nowrap; }
+  nav button.on { color: var(--gold2); border-color: var(--line2); background: var(--panel2); }
+  main { padding: 14px 16px 60px; max-width: 1400px; margin: 0 auto; }
+  /* вход */
+  #login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+  #login form { width: min(360px, 100%); background: var(--panel); border: 1px solid var(--line2); border-radius: 14px; padding: 22px; box-shadow: 0 20px 60px #000a; }
+  #login h1 { margin: 0 0 4px; font: 700 22px Georgia, serif; color: var(--gold2); }
+  #login input { width: 100%; padding: 10px 12px; margin: 14px 0 10px; font-size: 16px; }
+  #login .btn { width: 100%; justify-content: center; padding: 10px; }
+  .err { color: #ff9b8a; min-height: 20px; }
+  /* модальное окно игрока */
+  #modal { position: fixed; inset: 0; background: #000b; z-index: 50; display: none; align-items: flex-start; justify-content: center; padding: 20px 12px; overflow: auto; }
+  #modal.show { display: flex; }
+  #modal .box { width: min(1100px, 100%); background: var(--bg); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 20px 60px #000c; }
+  #modal .mh { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel2); border-radius: 14px 14px 0 0; position: sticky; top: -20px; z-index: 3; }
+  #modal .mh h2 { margin: 0; font-size: 18px; color: var(--gold2); }
+  #modal .mb { padding: 12px 16px 18px; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 12px; }
+  .tabs button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 11px; cursor: pointer; color: var(--muted); }
+  .tabs button.on { color: var(--gold2); border-color: var(--gold); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+  .kv span { color: var(--muted); }
+  .cmdrow { display: grid; grid-template-columns: minmax(150px, 1.4fr) repeat(6, minmax(58px, .6fr)) auto; gap: 6px; align-items: end; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .cmdrow label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); }
+  .cmdrow input[type=number] { width: 100%; }
+  .bars { display: flex; flex-direction: column; gap: 4px; }
+  .bar { display: grid; grid-template-columns: 60px 1fr 50px; gap: 8px; align-items: center; font-size: 12px; }
+  .bar i { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #b8862c, #e2b45a); }
+  .bar .tr { background: #2a2116; border-radius: 6px; }
+  canvas#wmap { width: 100%; max-width: 560px; aspect-ratio: 1; background: #10202e; border: 1px solid var(--line2); border-radius: var(--r); image-rendering: pixelated; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  #toasts { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 6px; width: min(480px, calc(100% - 24px)); pointer-events: none; }
+  .toast { background: #2b2115; border: 1px solid var(--gold); border-radius: 10px; padding: 10px 14px; box-shadow: 0 8px 24px #000a; }
+  .toast.bad { border-color: var(--red); }
+  .itemgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 4px 12px; max-height: 60vh; overflow: auto; padding-right: 4px; }
+  .itemgrid label { display: grid; grid-template-columns: 1fr 86px; gap: 8px; align-items: center; font-size: 12.5px; padding: 3px 0; border-bottom: 1px dashed #2e2418; }
+  .itemgrid label.own { color: var(--gold2); }
+  .itemgrid input { width: 86px; }
+  .units { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; }
+  .units label { display: grid; grid-template-columns: 1fr 100px; gap: 8px; align-items: center; font-size: 12.5px; padding: 3px 0; border-bottom: 1px dashed #2e2418; }
+  .units label.dim { opacity: .55; }
+  .sec { margin: 14px 0 6px; color: var(--gold); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .5px; }
+  @media (max-width: 700px) {
+    header { padding: 8px 10px; } header h1 { font-size: 16px; } header .sum { display: none; }
+    nav { top: 44px; padding: 6px 8px; }
+    main { padding: 10px 8px 60px; }
+    #modal { padding: 0; } #modal .box { border-radius: 0; min-height: 100%; } #modal .mh { top: 0; border-radius: 0; }
+    .cmdrow { grid-template-columns: repeat(6, 1fr); gap: 4px; } .cmdrow .nm, .cmdrow .cb { grid-column: 1 / -1; }
+    .cmdrow input[type=number] { width: 100%; padding: 6px 4px; }
+    input[type=number] { width: 84px; }
+    th, td { padding: 5px 6px; }
+    .hide-m { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="login" style="display:none">
+  <form id="lf" autocomplete="off">
+    <h1>Королевства</h1>
+    <div class="muted">Панель администратора</div>
+    <input type="password" id="lp" placeholder="Пароль администратора" autocomplete="current-password" autofocus>
+    <div class="err" id="le"></div>
+    <button class="btn pri" type="submit">Войти</button>
+  </form>
+</div>
+<div id="app" style="display:none">
+  <header><h1>⚜ Админка</h1><div class="sum" id="sum"></div><button class="btn sm" data-act="refresh" title="Обновить">⟳</button><button class="btn sm" data-act="logout">Выйти</button></header>
+  <nav id="nav"></nav>
+  <main id="main"></main>
+</div>
+<div id="modal"><div class="box" id="mbox"></div></div>
+<div id="toasts"></div>
+<script src="/js/shared/data.js"></script>
+<script>
+(function () {
+  'use strict';
+  const D = window.GameData;
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (n) => { n = Number(n) || 0; const a = Math.abs(n); if (a >= 1e9) return (n / 1e9).toFixed(2) + 'B'; if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e8 ? 0 : 1) + 'M'; if (a >= 1e4) return Math.round(n / 1e3) + 'K'; return String(Math.round(n)); };
+  const full = (n) => Math.round(Number(n) || 0).toLocaleString('ru-RU');
+  const dt = (t) => t ? new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+  const ago = (t) => { if (!t) return '—'; const s = (Date.now() - t) / 1000; if (s < 90) return 'сейчас'; if (s < 3600) return Math.round(s / 60) + ' мин'; if (s < 86400) return Math.round(s / 3600) + ' ч'; return Math.round(s / 86400) + ' дн'; };
+  const dur = (ms) => { const s = Math.floor(ms / 1000); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + 'д ' : '') + h + 'ч ' + m + 'м'; };
+  const RES = ['food', 'wood', 'stone', 'gold', 'gems'];
+  const RESN = { food: 'Еда', wood: 'Дерево', stone: 'Камень', gold: 'Золото', gems: 'Самоцветы' };
+  const civName = (c) => (D.CIVS[c] ? D.CIVS[c].name : c);
+  const lsGet = (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* */ } };
+
+  let token = lsGet('kg_admin');
+  const S = { tab: 'overview', ov: null, pl: { q: '', filter: 'all', sort: 'power', page: 0 }, P: null, ptab: 'main', itemQ: '', itemCat: '' };
+
+  /* ---------------------------- сеть ---------------------------- */
+  async function api(op, args, quiet) {
+    let r;
+    try {
+      r = await fetch('/admin/api', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token || '' }, body: JSON.stringify(Object.assign({ op: op }, args || {})) });
+    } catch (e) { toast('Сервер недоступен', true); throw e; }
+    let j = {};
+    try { j = await r.json(); } catch (e) { /* */ }
+    if (r.status === 401 && op !== 'login') { token = null; lsSet('kg_admin', null); showLogin('Сессия истекла — войдите снова'); throw new Error('auth'); }
+    if (!j.ok) { if (!quiet) toast(j.error || ('Ошибка ' + r.status), true); const e = new Error(j.error || 'err'); e.shown = true; throw e; }
+    return j.data;
+  }
+  function toast(text, bad) {
+    const el = document.createElement('div');
+    el.className = 'toast' + (bad ? ' bad' : '');
+    el.textContent = text;
+    $('#toasts').appendChild(el);
+    setTimeout(() => el.remove(), bad ? 5000 : 2800);
+  }
+
+  /* ---------------------------- вход ---------------------------- */
+  function showLogin(err) {
+    $('#app').style.display = 'none'; $('#login').style.display = ''; $('#modal').classList.remove('show');
+    $('#le').textContent = err || '';
+    setTimeout(() => $('#lp').focus(), 50);
+  }
+  $('#lf').onsubmit = async (e) => {
+    e.preventDefault();
+    $('#le').textContent = '';
+    try {
+      const d = await api('login', { password: $('#lp').value }, true);
+      token = d.token; lsSet('kg_admin', token); $('#lp').value = '';
+      start();
+    } catch (err) { if (err.message !== 'auth') $('#le').textContent = err.message === 'err' ? 'Ошибка входа' : err.message; }
+  };
+
+  /* ---------------------------- каркас ---------------------------- */
+  const TABS = [['overview', 'Обзор'], ['players', 'Игроки'], ['world', 'Мир и варвары'], ['settings', 'Настройки игры'], ['alliances', 'Альянсы'], ['market', 'Рынок'], ['chat', 'Чат'], ['broadcast', 'Рассылка'], ['log', 'Журнал']];
+  function start() {
+    $('#login').style.display = 'none'; $('#app').style.display = '';
+    $('#nav').innerHTML = TABS.map((t) => '<button data-tab="' + t[0] + '">' + t[1] + '</button>').join('');
+    go(S.tab);
+    refreshSum();
+  }
+  async function refreshSum() {
+    try {
+      const o = await api('overview', {}, true);
+      S.ov = o;
+      $('#sum').textContent = 'Онлайн: ' + o.online + ' · игроков: ' + o.humans + ' · ИИ: ' + o.bots + ' · аптайм ' + dur(o.uptime) + (o.tickMs ? ' · тик ' + o.tickMs + ' мс' : '');
+    } catch (e) { /* */ }
+  }
+  setInterval(() => { if (token && $('#app').style.display !== 'none') refreshSum(); }, 15000);
+  function go(tab) {
+    S.tab = tab;
+    $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    $('#main').innerHTML = '<p class="muted">Загрузка…</p>';
+    (VIEWS[tab] || VIEWS.overview)().catch((e) => { if (e.message !== 'auth') $('#main').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+  }
+
+  /* ---------------------------- разделы ---------------------------- */
+  const VIEWS = {};
+  VIEWS.overview = async function () {
+    const o = await api('overview'); S.ov = o;
+    const st = (v, l) => '<div class="stat"><b>' + v + '</b><span>' + l + '</span></div>';
+    let h = '<div class="grid g4">' + st(o.online, 'игроков онлайн') + st(o.connections, 'соединений WebSocket') + st(o.humans, 'правителей-людей') + st(o.accounts, 'учётных записей') +
+      st(o.active24, 'заходили за 24 ч') + st(o.bots, 'ИИ-правителей') + st(o.alliances, 'альянсов') + st(o.marches, 'отрядов на карте') +
+      st(full(o.objs.barb || 0), 'лагерей варваров') + st(o.objs.fort || 0, 'крепостей') + st(full(o.objs.node || 0), 'ресурсных точек') + st(o.banned + ' / ' + o.muted, 'бан / мут') +
+      st(o.memMb + ' МБ', 'память сервера') + st(o.dbMb + ' МБ', 'файл базы') + st(o.tickMs + ' мс', 'такт мира') + st(dur(o.uptime), 'аптайм') + '</div>';
+    const lv = Object.keys(o.barbLv).sort((a, b) => parseInt(a) - parseInt(b));
+    const mx = Math.max(1, ...lv.map((k) => o.barbLv[k]));
+    h += '<div class="grid g2" style="margin-top:12px"><div class="card"><h3>Варвары по уровням</h3><div class="bars">' + lv.map((k) => '<div class="bar"><span>' + k + '</span><div class="tr"><i style="width:' + (o.barbLv[k] / mx * 100) + '%"></i></div><b class="r">' + o.barbLv[k] + '</b></div>').join('') + '</div>' +
+      '<p class="small muted">Нужно на карте: варваров ' + (o.targets ? o.targets.barb : '?') + ', крепостей ' + (o.targets ? o.targets.fort : '?') + ', точек ' + (o.targets ? o.targets.node : '?') + '. <a href="#" data-tab="world">Управлять →</a></p></div>' +
+      '<div class="card"><h3>Скорости и параметры</h3><div class="kv">' +
+      '<span>Стройка</span><b>×' + o.cfg.speed.build + '</b><span>Наука</span><b>×' + o.cfg.speed.research + '</b><span>Обучение</span><b>×' + o.cfg.speed.train + '</b><span>Лечение</span><b>×' + o.cfg.speed.heal + '</b>' +
+      '<span>Марш</span><b>×' + o.cfg.speed.march + '</b><span>Сбор</span><b>×' + o.cfg.speed.gather + '</b><span>Производство</span><b>×' + o.cfg.prod + '</b>' +
+      '<span>Регистрация</span><b>' + (o.cfg.game.register ? 'открыта' : 'закрыта') + '</b><span>Чат</span><b>' + (o.cfg.game.chat ? 'включён' : 'выключен') + '</b><span>ИИ</span><b>' + (o.cfg.bots.active ? 'активны' : 'на паузе') + '</b>' +
+      '<span>Мир</span><b>' + o.size + '×' + o.size + ', создан ' + dt(o.created) + '</b></div><p class="small"><a href="#" data-tab="settings">Изменить →</a></p></div></div>';
+    if (o.market) {
+      h += '<div class="card" style="margin-top:12px"><h3>Рынок</h3><div class="row">' + ['food', 'wood', 'stone', 'gems'].map((r) => '<span>' + RESN[r] + ': <b>' + o.market.price[r] + '</b> <span class="muted small">(база ' + o.market.base[r] + ')</span></span>').join(' · ') + '</div>' +
+        '<div class="small muted">Заявок: ' + (o.market.orders.buy + o.market.orders.sell) + ' (ИИ ' + o.market.orders.bots + ') · лотов: ' + o.market.lots.total + ' (со ставками ' + o.market.lots.withBids + ')</div></div>';
+    }
+    $('#main').innerHTML = h;
+  };
+
+  VIEWS.players = async function () {
+    const f = S.pl;
+    const d = await api('players', { q: f.q, filter: f.filter, sort: f.sort, page: f.page, per: 50 });
+    const opt = (v, l, cur) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + l + '</option>';
+    let h = '<div class="row"><input id="pq" type="search" placeholder="Поиск по имени или id" value="' + esc(f.q) + '" style="flex:1;min-width:180px">' +
+      '<select id="pf">' + opt('all', 'Все', f.filter) + opt('humans', 'Люди', f.filter) + opt('bots', 'ИИ', f.filter) + opt('online', 'Онлайн', f.filter) + opt('banned', 'Бан / мут', f.filter) + '</select>' +
+      '<select id="ps">' + opt('power', 'По мощи', f.sort) + opt('ch', 'По ратуше', f.sort) + opt('seen', 'По активности', f.sort) + opt('created', 'Новые', f.sort) + opt('gold', 'По золоту', f.sort) + opt('name', 'По имени', f.sort) + '</select>' +
+      '<span class="muted">Найдено: ' + d.total + '</span></div>';
+    h += '<div class="tbl"><table><thead><tr><th>Правитель</th><th class="num">Ратуша</th><th class="num">Мощь</th><th class="hide-m">Цивилизация</th><th class="num hide-m">Золото</th><th class="num hide-m">Самоцветы</th><th class="hide-m">Был в сети</th></tr></thead><tbody>' +
+      d.rows.map((p) => '<tr class="click" data-pid="' + p.id + '"><td><span class="dot' + (p.online ? ' on' : '') + '"></span>' + esc(p.name) + (p.tag ? ' <span class="muted">[' + esc(p.tag) + ']</span>' : '') +
+        (p.bot ? '<span class="tag bot">ИИ</span>' : '') + (p.ban ? '<span class="tag ban">бан</span>' : '') + (p.mute ? '<span class="tag mute">мут</span>' : '') + '</td>' +
+        '<td class="num">' + p.ch + '</td><td class="num">' + fmt(p.power) + '</td><td class="hide-m">' + esc(civName(p.civ)) + '</td><td class="num hide-m">' + fmt(p.res.gold) + '</td><td class="num hide-m">' + fmt(p.res.gems) + '</td><td class="hide-m">' + (p.bot ? '—' : p.online ? 'в сети' : ago(p.lastSeen)) + '</td></tr>').join('') +
+      '</tbody></table></div>';
+    const pages = Math.ceil(d.total / d.per);
+    if (pages > 1) h += '<div class="row">' + (f.page > 0 ? '<button class="btn sm" data-act="pg" data-d="-1">← Назад</button>' : '') + '<span class="muted">стр. ' + (f.page + 1) + ' из ' + pages + '</span>' + (f.page < pages - 1 ? '<button class="btn sm" data-act="pg" data-d="1">Вперёд →</button>' : '') + '</div>';
+    $('#main').innerHTML = h;
+    let tm = null;
+    $('#pq').oninput = (e) => { clearTimeout(tm); tm = setTimeout(() => { f.q = e.target.value; f.page = 0; VIEWS.players().then(() => { const i = $('#pq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
+    $('#pf').onchange = (e) => { f.filter = e.target.value; f.page = 0; VIEWS.players(); };
+    $('#ps').onchange = (e) => { f.sort = e.target.value; f.page = 0; VIEWS.players(); };
+  };
+
+  VIEWS.world = async function () {
+    const [o, s] = await Promise.all([api('overview'), api('settings')]);
+    const kinds = '<option value="barb">Лагеря варваров</option><option value="fort">Крепости варваров</option><option value="node">Ресурсные точки</option>';
+    const resSel = '<option value="">любой</option><option value="food">Еда</option><option value="wood">Дерево</option><option value="stone">Камень</option><option value="gold">Золото</option><option value="gems">Самоцветы</option>';
+    let h = '<div class="grid g2">';
+    h += '<div class="card"><h3>Сейчас на карте</h3><div class="kv"><span>Лагеря варваров</span><b>' + full(o.objs.barb || 0) + ' из ' + s.targets.barb + '</b><span>Крепости</span><b>' + (o.objs.fort || 0) + ' из ' + s.targets.fort + '</b><span>Ресурсные точки</span><b>' + full(o.objs.node || 0) + ' из ' + s.targets.node + '</b>' +
+      '<span>Уровни варваров</span><b>' + s.cfg.barb.minLvl + '–' + s.cfg.barb.maxLvl + ', сила ×' + s.cfg.barb.power + ', добыча ×' + s.cfg.barb.loot + '</b><span>Появление новых</span><b>' + (s.cfg.barb.respawn ? 'автоматически' : 'выключено') + '</b></div>' +
+      '<p class="small muted">Количество и уровни по умолчанию задаются в «Настройках игры». Сервер каждые 10 секунд досоздаёт недостающее.</p>' +
+      '<div class="row"><button class="btn" data-act="w" data-a="populate">Заполнить карту сейчас</button><button class="btn" data-tab="settings">Настройки варваров →</button></div></div>';
+    h += '<div class="card"><h3>Создать объекты</h3><div class="row"><label class="f">Что<select id="sk">' + kinds + '</select></label><label class="f">Сколько<input id="sn" type="number" value="20" min="1" max="5000"></label></div>' +
+      '<div class="row"><label class="f">Уровень от<input id="sl1" type="number" min="1" max="40" placeholder="авто"></label><label class="f">до<input id="sl2" type="number" min="1" max="40" placeholder="авто"></label>' +
+      '<label class="f">Зона<select id="sz"><option value="0">любая</option><option value="1">внешняя</option><option value="2">средняя</option><option value="3">центр</option></select></label><label class="f">Ресурс (для точек)<select id="sr">' + resSel + '</select></label></div>' +
+      '<button class="btn ok" data-act="spawn">Создать</button></div>';
+    h += '<div class="card"><h3>Убрать объекты</h3><div class="row"><label class="f">Что<select id="ck">' + kinds + '</select></label><label class="f">Уровень от<input id="cl1" type="number" min="1" max="40" placeholder="любой"></label><label class="f">до<input id="cl2" type="number" min="1" max="40" placeholder="любой"></label></div>' +
+      '<div class="row"><label class="f">Ресурс<select id="cr">' + resSel + '</select></label><label class="f">Не больше (0 — все)<input id="cn" type="number" min="0" value="0"></label></div>' +
+      '<button class="btn bad" data-act="clear">Убрать</button><p class="small muted">Объекты, на которые уже идут или собирают отряды, не удаляются.</p></div>';
+    h += '<div class="card"><h3>ИИ-правители</h3><p>Сейчас: <b>' + o.bots + '</b> · ' + (s.cfg.bots.active ? 'развиваются' : 'на паузе') + ', торговля на рынке ' + (s.cfg.bots.market ? 'включена' : 'выключена') + '</p>' +
+      '<div class="row"><input id="bn" type="number" min="1" max="500" value="5"><button class="btn ok" data-act="addBots">Добавить</button><button class="btn" data-act="rmBots" data-m="weak">Удалить слабейших</button><button class="btn bad" data-act="rmBots" data-m="all">Удалить всех ИИ</button></div></div>';
+    h += '</div><div class="card" style="margin-top:12px"><h3>Карта королевства</h3><canvas id="wmap" width="600" height="600"></canvas><div class="legend"><span><i style="background:#e0533d"></i>варвары</span><span><i style="background:#c06cff"></i>крепости</span><span><i style="background:#e8c547"></i>еда</span><span><i style="background:#3fa34d"></i>дерево</span><span><i style="background:#b9c2c8"></i>камень</span><span><i style="background:#ffb000"></i>золото</span><span><i style="background:#ff5c9a"></i>самоцветы</span><span><i style="background:#fff"></i>игроки</span><span><i style="background:#4cd35a"></i>в сети</span><span><i style="background:#6c8db3"></i>ИИ</span></div></div>';
+    $('#main').innerHTML = h;
+    drawMap();
+  };
+  async function drawMap() {
+    const cv = $('#wmap'); if (!cv) return;
+    const d = await api('world', {}, true);
+    const ctx = cv.getContext('2d'), k = cv.width / d.size;
+    ctx.fillStyle = '#163024'; ctx.fillRect(0, 0, cv.width, cv.height);
+    const col = { food: '#e8c547', wood: '#3fa34d', stone: '#b9c2c8', gold: '#ffb000', gems: '#ff5c9a' };
+    d.objs.forEach((o) => {
+      if (o[0] === 'barb') { ctx.fillStyle = 'rgba(224,83,61,' + (0.35 + o[3] / 60) + ')'; ctx.fillRect(o[1] * k, o[2] * k, k * 1.2, k * 1.2); }
+      else if (o[0] === 'fort') { ctx.fillStyle = '#c06cff'; ctx.fillRect(o[1] * k - k, o[2] * k - k, k * 3, k * 3); }
+      else { ctx.fillStyle = col[o[4]] || '#888'; ctx.globalAlpha = 0.8; ctx.fillRect(o[1] * k, o[2] * k, k, k); ctx.globalAlpha = 1; }
+    });
+    d.cities.forEach((c) => { ctx.fillStyle = c[3] ? '#4cd35a' : c[2] ? '#6c8db3' : '#ffffff'; ctx.beginPath(); ctx.arc(c[0] * k, c[1] * k, k * 1.6, 0, 7); ctx.fill(); });
+  }
+
+  VIEWS.settings = async function () {
+    const s = await api('settings');
+    const c = s.cfg;
+    const n = (path, v, min, max, step, hint) => '<label class="f">' + hint + '<input type="number" data-k="' + path + '" value="' + v + '" min="' + min + '" max="' + max + '" step="' + (step || 1) + '"></label>';
+    const ck = (path, v, text) => '<label class="ck"><input type="checkbox" data-k="' + path + '"' + (v ? ' checked' : '') + '> ' + text + '</label>';
+    let h = '<div id="cfg" class="grid g2">';
+    h += '<div class="card"><h3>Скорость игры (множители)</h3><p class="small muted">1 — как в оригинале, 2 — в 2 раза быстрее, 0.5 — в 2 раза медленнее. Действует сразу на новые таймеры.</p><div class="grid g4">' +
+      n('speed.build', c.speed.build, 0.1, 100, 0.1, 'Строительство') + n('speed.research', c.speed.research, 0.1, 100, 0.1, 'Исследования') + n('speed.train', c.speed.train, 0.1, 100, 0.1, 'Обучение войск') +
+      n('speed.heal', c.speed.heal, 0.1, 100, 0.1, 'Лечение') + n('speed.march', c.speed.march, 0.1, 100, 0.1, 'Скорость маршей') + n('speed.gather', c.speed.gather, 0.1, 100, 0.1, 'Сбор на карте') + n('prod', c.prod, 0.1, 100, 0.1, 'Производство в городе') + '</div></div>';
+    h += '<div class="card"><h3>Старт нового игрока</h3><div class="grid g4">' + RES.map((r) => n('start.' + r, c.start[r], 0, 1e9, 1, RESN[r])).join('') + n('start.shieldH', c.start.shieldH, 0, 720, 1, 'Щит новичка, ч') + '</div></div>';
+    h += '<div class="card"><h3>Лагеря варваров</h3><div class="grid g4">' + n('barb.count', c.barb.count, 0, 20000, 1, 'Количество (0 — авто: ' + s.auto.barb + ')') + n('barb.minLvl', c.barb.minLvl, 1, s.barbMax, 1, 'Уровень от') + n('barb.maxLvl', c.barb.maxLvl, 1, s.barbMax, 1, 'Уровень до') +
+      n('barb.power', c.barb.power, 0.1, 20, 0.1, 'Сила армии ×') + n('barb.loot', c.barb.loot, 0, 50, 0.1, 'Добыча ресурсов ×') + '</div><div class="row">' + ck('barb.respawn', c.barb.respawn, 'Автоматически появляются новые') + '</div></div>';
+    h += '<div class="card"><h3>Крепости варваров</h3><div class="grid g4">' + n('fort.count', c.fort.count, 0, 2000, 1, 'Количество (0 — авто: ' + s.auto.fort + ')') + n('fort.minLvl', c.fort.minLvl, 1, s.fortMax, 1, 'Уровень от') + n('fort.maxLvl', c.fort.maxLvl, 1, s.fortMax, 1, 'Уровень до') + n('fort.power', c.fort.power, 0.1, 20, 0.1, 'Сила гарнизона ×') + '</div><div class="row">' + ck('fort.respawn', c.fort.respawn, 'Автоматически появляются новые') + '</div></div>';
+    h += '<div class="card"><h3>Ресурсные точки</h3><div class="grid g4">' + n('node.count', c.node.count, 0, 20000, 1, 'Количество (0 — авто: ' + s.auto.node + ')') + n('node.amount', c.node.amount, 0.1, 20, 0.1, 'Запас ресурса ×') + '</div><div class="row">' + ck('node.respawn', c.node.respawn, 'Автоматически появляются новые') + '</div></div>';
+    h += '<div class="card"><h3>ИИ-правители и сервер</h3><div class="row">' + ck('bots.active', c.bots.active, 'ИИ развиваются и воюют') + '</div><div class="row">' + ck('bots.market', c.bots.market, 'ИИ торгуют на бирже и аукционе') + '</div>' +
+      '<div class="row">' + ck('game.register', c.game.register, 'Открыта регистрация новых игроков') + '</div><div class="row">' + ck('game.chat', c.game.chat, 'Чат королевства и альянсов включён') + '</div>' +
+      '<label class="f">Сообщение при входе в игру (пусто — нет)<textarea data-k="game.motd" maxlength="300">' + esc(c.game.motd) + '</textarea></label></div>';
+    h += '</div><div class="row" style="margin-top:12px"><button class="btn pri" data-act="saveCfg">Сохранить настройки</button><button class="btn" data-act="defCfg">Сбросить к стандартным</button><span class="muted small">После сохранения количество объектов на карте сразу подстраивается под новые значения.</span></div>';
+    $('#main').innerHTML = h;
+  };
+  function readCfg(root) {
+    const c = {};
+    $$('[data-k]', root).forEach((el) => {
+      const path = el.dataset.k.split('.');
+      let o = c; for (let i = 0; i < path.length - 1; i++) o = o[path[i]] = o[path[i]] || {};
+      o[path[path.length - 1]] = el.type === 'checkbox' ? el.checked : el.tagName === 'TEXTAREA' ? el.value : Number(el.value);
+    });
+    return c;
+  }
+
+  VIEWS.alliances = async function () {
+    const list = await api('alliances');
+    $('#main').innerHTML = '<div class="tbl"><table><thead><tr><th>Альянс</th><th class="num">Участников</th><th class="num hide-m">из них ИИ</th><th class="num">Мощь</th><th class="hide-m">Лидер</th><th></th></tr></thead><tbody>' +
+      list.map((a) => '<tr><td><b>[' + esc(a.tag) + ']</b> ' + esc(a.name) + (a.open ? '' : ' <span class="tag">закрыт</span>') + '<div class="small muted">' + esc(a.desc || '') + '</div></td><td class="num">' + a.members + '</td><td class="num hide-m">' + a.bots + '</td><td class="num">' + fmt(a.power) + '</td><td class="hide-m">' + esc(a.leader) + '</td>' +
+        '<td class="r"><button class="btn sm" data-act="alEdit" data-id="' + a.id + '" data-name="' + esc(a.name) + '" data-tag="' + esc(a.tag) + '">Изменить</button> <button class="btn sm bad" data-act="alDel" data-id="' + a.id + '" data-name="' + esc(a.name) + '">Распустить</button></td></tr>').join('') +
+      '</tbody></table></div>' + (list.length ? '' : '<p class="muted">Альянсов пока нет.</p>');
+  };
+
+  VIEWS.market = async function () {
+    const o = await api('overview');
+    const m = o.market;
+    let h = '<div class="grid g2"><div class="card"><h3>Курсы биржи (золото за 1 000 ед., самоцветы — за 1 шт.)</h3><table>' +
+      ['food', 'wood', 'stone', 'gems'].map((r) => '<tr><td>' + RESN[r] + '</td><td class="num">' + m.price[r] + '</td><td class="muted small">база ' + m.base[r] + '</td><td><input type="number" id="mp_' + r + '" min="1" value="' + m.price[r] + '"> <button class="btn sm" data-act="mPrice" data-r="' + r + '">Задать</button></td></tr>').join('') + '</table>' +
+      '<div class="row"><button class="btn" data-act="m" data-s="resetPrices">Сбросить курсы к базовым</button></div></div>';
+    h += '<div class="card"><h3>Заявки и лоты</h3><p>Заявок на покупку: <b>' + m.orders.buy + '</b>, на продажу: <b>' + m.orders.sell + '</b> (ИИ: ' + m.orders.bots + ', люди: ' + m.orders.players + ')</p><p>Лотов на аукционе: <b>' + m.lots.total + '</b> (ИИ: ' + m.lots.bots + ', со ставками: ' + m.lots.withBids + ')</p>' +
+      '<div class="row"><button class="btn" data-act="m" data-s="cancelOrders" data-b="1">Снять заявки ИИ</button><button class="btn bad" data-act="m" data-s="cancelOrders">Снять все заявки</button></div>' +
+      '<div class="row"><button class="btn" data-act="m" data-s="cancelLots" data-b="1">Снять лоты ИИ</button><button class="btn bad" data-act="m" data-s="cancelLots">Снять все лоты</button></div><p class="small muted">Резерв золота и ресурсов, а также ставки возвращаются владельцам.</p></div></div>';
+    h += '<div class="card" style="margin-top:12px"><h3>Аукцион</h3><div class="tbl" style="max-height:50vh"><table><thead><tr><th>Лот</th><th class="hide-m">Продавец</th><th class="num">Ставка</th><th class="num hide-m">Выкуп</th><th class="hide-m">До</th><th></th></tr></thead><tbody>' +
+      m.lotList.map((l) => '<tr><td>' + esc(l.name) + '</td><td class="hide-m">' + esc(l.seller) + (l.bot ? '<span class="tag bot">ИИ</span>' : '') + '</td><td class="num">' + (l.bid ? fmt(l.bid) + ' <span class="muted small">' + esc(l.bidder) + '</span>' : '<span class="muted">' + fmt(l.start) + '</span>') + '</td><td class="num hide-m">' + (l.buyout ? fmt(l.buyout) : '—') + '</td><td class="hide-m">' + dt(l.end) + '</td><td class="r"><button class="btn sm bad" data-act="m" data-s="cancelLots" data-id="' + l.id + '">Снять</button></td></tr>').join('') +
+      '</tbody></table></div><h3 style="margin-top:12px">Последние сделки</h3><div class="small">' + (m.trades.map((t) => dt(t.t) + ' · ' + RESN[t.res] + ' ' + full(t.amt) + ' по ' + t.price + ' · ' + esc(t.b) + ' ← ' + esc(t.s)).join('<br>') || '<span class="muted">пока нет</span>') + '</div></div>';
+    $('#main').innerHTML = h;
+  };
+
+  VIEWS.chat = async function () {
+    const list = await api('chat');
+    $('#main').innerHTML = '<div class="row"><button class="btn" data-act="reload">Обновить</button><button class="btn bad" data-act="w" data-a="chatClear" data-c="Очистить чат королевства?">Очистить чат</button></div>' +
+      '<div class="tbl"><table><thead><tr><th>Время</th><th>Кто</th><th>Сообщение</th><th></th></tr></thead><tbody>' +
+      list.map((m) => '<tr><td class="small muted">' + dt(m.t) + '</td><td>' + (m.tag ? '[' + esc(m.tag) + '] ' : '') + '<b>' + esc(m.name) + '</b>' + (m.muted ? '<span class="tag mute">мут</span>' : '') + '</td><td>' + esc(m.text) + '</td><td class="r" style="white-space:nowrap">' +
+        (m.pid ? '<button class="btn sm" data-act="mute" data-id="' + m.pid + '" data-h="1">Мут 1 ч</button> <button class="btn sm" data-act="mute" data-id="' + m.pid + '" data-h="24">24 ч</button> <button class="btn sm" data-pid="' + m.pid + '">Игрок</button>' : '') + '</td></tr>').join('') +
+      '</tbody></table></div>' + (list.length ? '' : '<p class="muted">Сообщений пока нет.</p>');
+  };
+
+  VIEWS.broadcast = async function () {
+    let h = '<div class="grid g2"><div class="card"><h3>Объявление всем игрокам</h3><label class="f">Заголовок письма<input id="an_t" value="Объявление администрации" maxlength="80"></label><label class="f" style="margin-top:8px">Текст<textarea id="an_x" maxlength="1000" placeholder="Например: сегодня в 20:00 профилактика сервера"></textarea></label>' +
+      '<div class="row"><label class="ck"><input type="checkbox" id="an_c" checked> в чат королевства</label><label class="ck"><input type="checkbox" id="an_s" checked> всплывающим сообщением</label><label class="ck"><input type="checkbox" id="an_m"> письмом в почту</label></div><button class="btn pri" data-act="announce">Отправить</button></div>';
+    h += '<div class="card"><h3>Подарок всем</h3><div class="grid g4">' + RES.map((r) => '<label class="f">' + RESN[r] + '<input type="number" min="0" id="gf_' + r + '" value="0"></label>').join('') + '</div>' +
+      '<div class="row"><label class="f" style="flex:1">Предмет<select id="gf_i"><option value="">— без предмета —</option>' + Object.values(D.ITEMS).map((it) => '<option value="' + it.id + '">' + esc(it.name) + '</option>').join('') + '</select></label><label class="f">Кол-во<input type="number" id="gf_n" min="1" value="1"></label></div>' +
+      '<label class="f">Текст письма<input id="gf_x" value="Спасибо, что играете в Королевства!" maxlength="300"></label><div class="row"><label class="ck"><input type="checkbox" id="gf_o"> только тем, кто сейчас в сети</label><label class="ck"><input type="checkbox" id="gf_b"> и ИИ-правителям</label></div><button class="btn ok" data-act="gift">Подарить</button></div>';
+    h += '<div class="card"><h3>Сервер</h3><div class="row"><button class="btn" data-act="w" data-a="save">Сохранить мир в базу сейчас</button></div><div class="row"><button class="btn bad" data-act="w" data-a="kickAll" data-c="Отключить всех игроков? Они смогут сразу войти снова.">Отключить всех игроков</button></div><p class="small muted">Перед перезапуском сервера: отключите игроков и сохраните мир. Мир также сохраняется автоматически каждые 10 секунд и при остановке.</p></div></div>';
+    $('#main').innerHTML = h;
+  };
+
+  VIEWS.log = async function () {
+    const list = await api('log', { n: 300 });
+    $('#main').innerHTML = '<div class="tbl"><table><thead><tr><th>Время</th><th>Действие</th><th>Кому</th><th class="hide-m">Подробности</th><th class="hide-m">IP</th></tr></thead><tbody>' +
+      list.map((r) => '<tr><td class="small">' + dt(r.t) + '</td><td>' + esc(r.action) + '</td><td>' + esc(r.target || '') + '</td><td class="small muted hide-m" style="max-width:420px;word-break:break-all">' + esc((r.details || '').slice(0, 300)) + '</td><td class="small muted hide-m">' + esc(r.ip || '') + '</td></tr>').join('') + '</tbody></table></div>';
+  };
+
+  /* ---------------------------- карточка игрока ---------------------------- */
+  async function openPlayer(id, tab) {
+    S.ptab = tab || S.ptab || 'main';
+    S.P = await api('player', { id: id });
+    renderPlayer();
+    $('#modal').classList.add('show');
+  }
+  const PT = [['main', 'Основное'], ['res', 'Ресурсы'], ['build', 'Здания'], ['troops', 'Войска'], ['tech', 'Наука'], ['cmds', 'Командиры'], ['items', 'Предметы']];
+  function renderPlayer() {
+    const p = S.P, r = p.row;
+    let h = '<div class="mh"><h2><span class="dot' + (r.online ? ' on' : '') + '"></span>' + esc(p.name) + '</h2><span class="muted small">' + p.id + ' · ' + esc(civName(p.civ)) + ' · Ратуша ' + r.ch + ' · мощь ' + fmt(r.power) + '</span>' +
+      (p.bot ? '<span class="tag bot">ИИ</span>' : '') + (p.ban ? '<span class="tag ban">бан</span>' : '') + (r.mute ? '<span class="tag mute">мут</span>' : '') + '<span style="flex:1"></span><button class="btn sm" data-act="pReload">⟳</button><button class="btn sm" data-act="close">✕</button></div><div class="mb">' +
+      '<div class="tabs">' + PT.map((t) => '<button data-ptab="' + t[0] + '" class="' + (S.ptab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div><div id="pbody">' + (PTAB[S.ptab] || PTAB.main)(p) + '</div></div>';
+    $('#mbox').innerHTML = h;
+  }
+  async function pop(action, args, confirmText) {
+    if (confirmText && !confirm(confirmText)) return;
+    try {
+      const d = await api('playerOp', Object.assign({ id: S.P.id, action: action }, args || {}));
+      toast(d.msg || 'Готово');
+      if (d.player) { S.P = d.player; renderPlayer(); } else { closeModal(); if (S.tab === 'players') VIEWS.players(); }
+    } catch (e) { /* ошибка уже показана */ }
+  }
+  const PTAB = {};
+  PTAB.main = function (p) {
+    const r = p.row;
+    let h = '<div class="grid g2"><div class="card"><h3>Сведения</h3><div class="kv">' +
+      '<span>Статус</span><b>' + (r.online ? 'в сети' : p.bot ? 'ИИ-правитель' : 'не в сети, был ' + ago(r.lastSeen) + ' назад') + '</b>' +
+      '<span>Учётная запись</span><b>' + (p.account ? 'создана ' + dt(p.account.created) + ', вход ' + dt(p.account.lastLogin) : '—') + '</b>' +
+      '<span>Альянс</span><b>' + (esc(p.allianceName) || '—') + (p.alliance ? ' <button class="btn sm" data-act="p" data-a="leaveAlliance" data-c="Исключить из альянса?">Исключить</button>' : '') + '</b>' +
+      '<span>Координаты</span><b>' + p.x + ':' + p.y + '</b><span>VIP</span><b>ур. ' + r.vip + ' (' + full(p.vip.pts) + ' очков)</b><span>Очки действий</span><b>' + p.ap + '</b>' +
+      '<span>Щит</span><b>' + (p.shield > Date.now() ? 'до ' + dt(p.shield) : 'нет') + '</b><span>Очки убийств</span><b>' + full(r.kills) + '</b><span>Отрядов в походе</span><b>' + p.marchesOut.length + '</b><span>Писем</span><b>' + p.mailCount + '</b>' +
+      (p.ban ? '<span>Бан</span><b style="color:#ffb3a6">' + (p.ban.until ? 'до ' + dt(p.ban.until) : 'навсегда') + (p.ban.reason ? ' — ' + esc(p.ban.reason) : '') + '</b>' : '') + '</div></div>';
+    h += '<div class="card"><h3>Быстрые действия</h3><div class="row"><button class="btn ok" data-act="p" data-a="finish">Завершить все очереди</button><button class="btn" data-act="p" data-a="wounded" data-mode="heal">Вылечить раненых</button></div>' +
+      '<div class="row"><label class="f">Щит, часов (0 — снять)<input type="number" id="x_sh" min="0" value="24"></label><button class="btn" data-act="pv" data-a="shield" data-f="hours:x_sh">Поставить</button></div>' +
+      '<div class="row"><label class="f">Очки действий<input type="number" id="x_ap" min="0" value="' + p.ap + '"></label><button class="btn" data-act="pv" data-a="ap" data-f="ap:x_ap">OK</button><label class="f">Очки VIP<input type="number" id="x_vip" min="0" value="' + p.vip.pts + '"></label><button class="btn" data-act="pv" data-a="vip" data-f="pts:x_vip">OK</button></div>' +
+      '<div class="row"><label class="f">X<input type="number" id="x_tx" style="width:80px"></label><label class="f">Y<input type="number" id="x_ty" style="width:80px"></label><button class="btn" data-act="pv" data-a="teleport" data-f="x:x_tx,y:x_ty">Перенести город</button><button class="btn" data-act="p" data-a="teleport">Случайно</button></div></div>';
+    h += '<div class="card"><h3>Учётная запись</h3><div class="row"><input id="x_nm" value="' + esc(p.name) + '" maxlength="16"><button class="btn" data-act="pv" data-a="rename" data-f="name:x_nm">Переименовать</button></div>' +
+      (p.account ? '<div class="row"><input id="x_pw" type="text" placeholder="Новый пароль (от 6 символов)" autocomplete="off"><button class="btn" data-act="pv" data-a="password" data-f="pass:x_pw">Сменить пароль</button></div>' : '<p class="small muted">Нет учётной записи (ИИ).</p>') +
+      '<div class="row"><input id="x_mt" placeholder="Заголовок письма" value="Сообщение администрации"></div><textarea id="x_mx" placeholder="Текст письма игроку"></textarea><div class="row"><button class="btn" data-act="pv" data-a="mail" data-f="title:x_mt,text:x_mx">Отправить письмо</button></div></div>';
+    h += '<div class="card"><h3>Модерация</h3><div class="row"><label class="f">Мут чата, часов<input type="number" id="x_mu" min="0" value="24"></label><button class="btn" data-act="pv" data-a="mute" data-f="hours:x_mu">Ограничить чат</button>' + (r.mute ? '<button class="btn" data-act="p" data-a="mute" data-hours="0">Снять мут</button>' : '') + '</div>' +
+      '<div class="row"><label class="f">Бан, часов (0 — навсегда)<input type="number" id="x_bh" min="0" value="0"></label><label class="f" style="flex:1">Причина<input id="x_br" maxlength="200" placeholder="нарушение правил"></label></div><div class="row">' +
+      (p.ban ? '<button class="btn ok" data-act="p" data-a="unban">Разблокировать</button>' : '<button class="btn bad" data-act="pv" data-a="ban" data-f="hours:x_bh,reason:x_br" data-c="Заблокировать игрока?">Заблокировать</button>') +
+      '<button class="btn" data-act="p" data-a="kick">Отключить из игры</button></div>' +
+      '<div class="row" style="margin-top:14px"><input id="x_del" placeholder="Введите имя для удаления" style="flex:1"><button class="btn bad" data-act="pv" data-a="delete" data-f="confirm:x_del" data-c="Удалить правителя безвозвратно?">Удалить правителя</button></div></div></div>';
+    return h;
+  };
+  PTAB.res = function (p) {
+    return '<div class="card"><h3>Ресурсы</h3><div class="grid g4">' + RES.map((r) => '<label class="f">' + RESN[r] + ' (' + full(p.res[r]) + ')<input type="number" min="0" data-res="' + r + '" value="' + Math.floor(p.res[r]) + '"></label>').join('') + '</div>' +
+      '<div class="row"><button class="btn pri" data-act="resSet">Установить</button><button class="btn" data-act="resAdd">Добавить к текущим</button><span class="small muted">«Добавить» начисляет введённые числа и присылает игроку письмо о подарке.</span></div>' +
+      '<div class="row">' + [1e5, 1e6, 1e7].map((v) => '<button class="btn sm" data-act="resQuick" data-v="' + v + '">+' + fmt(v) + ' всех ресурсов</button>').join('') + '<button class="btn sm" data-act="resQuick" data-v="0" data-g="1000">+1000 самоцветов</button></div></div>';
+  };
+  PTAB.build = function (p) {
+    let rows = '';
+    for (const t in D.BUILDINGS) {
+      const def = D.BUILDINGS[t];
+      const keys = Object.keys(p.b).filter((k) => p.b[k].t === t).sort();
+      const n = Math.max(p.allowed[t] || 0, keys.length, def.count ? 0 : 1);
+      for (let i = 1; i <= n; i++) {
+        const key = def.count ? t + '#' + i : t;
+        const cur = p.b[key] ? p.b[key].l : 0;
+        rows += '<tr><td>' + esc(def.name) + (def.count ? ' №' + i : '') + (i > (p.allowed[t] || 0) && !cur ? ' <span class="muted small">(не открыто)</span>' : '') + '</td><td class="num">' + (cur || '—') + '</td><td><input type="number" min="0" max="' + def.max + '" value="' + cur + '" data-bkey="' + key + '" style="width:70px"> <button class="btn sm" data-act="bSet" data-key="' + key + '">OK</button></td></tr>';
+      }
+    }
+    return '<div class="card"><h3>Город</h3><div class="row"><label class="f">Отстроить всё до уровня<input type="number" id="x_city" min="1" max="25" value="' + Math.min(25, p.row.ch + 1) + '"></label><button class="btn pri" data-act="city">Отстроить</button><label class="ck"><input type="checkbox" id="x_up" checked> не понижать уровни</label></div>' +
+      '<p class="small muted">Уровень 0 — снести здание (кроме Ратуши). Очередь строительства для изменённого здания сбрасывается.</p><div class="tbl" style="max-height:55vh"><table><thead><tr><th>Здание</th><th class="num">Уровень</th><th>Новый</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+  };
+  PTAB.troops = function (p) {
+    const types = Object.keys(D.TROOP_TYPES);
+    let h = '<div class="card"><h3>Войска в городе</h3><p class="small muted">Ярко — войска цивилизации игрока, бледно — других цивилизаций (тоже можно выдать).</p>';
+    types.forEach((ty) => {
+      const us = Object.values(D.UNITS).filter((u) => u.type === ty).sort((a, b) => a.tier - b.tier || (a.civ ? 1 : 0) - (b.civ ? 1 : 0));
+      h += '<div class="sec">' + esc(D.TROOP_TYPES[ty].name) + '</div><div class="units">' + us.map((u) => {
+        const mine = !u.civ || u.civ === p.civ;
+        return '<label class="' + (mine || p.troops[u.id] ? '' : 'dim') + '"><span>' + esc(u.name) + ' <span class="muted small">' + ['', 'I', 'II', 'III', 'IV', 'V'][u.tier] + (u.civ ? ' · ' + esc(civName(u.civ)) : '') + '</span></span><input type="number" min="0" data-unit="' + u.id + '" value="' + (p.troops[u.id] || 0) + '"></label>';
+      }).join('') + '</div>';
+    });
+    const wsum = Object.values(p.wounded || {}).reduce((s, v) => s + v, 0);
+    h += '<div class="row" style="margin-top:12px"><button class="btn pri" data-act="trSave">Сохранить войска</button><span class="muted">Раненых: ' + full(wsum) + '</span><button class="btn" data-act="p" data-a="wounded" data-mode="heal">Вылечить</button><button class="btn" data-act="p" data-a="wounded" data-mode="clear" data-c="Убрать всех раненых без лечения?">Убрать раненых</button></div></div>';
+    return h;
+  };
+  PTAB.tech = function (p) {
+    let h = '<div class="card"><h3>Технологии</h3><div class="row"><button class="btn pri" data-act="p" data-a="tech" data-all="max">Всё на максимум</button><button class="btn bad" data-act="p" data-a="tech" data-all="reset" data-c="Сбросить всю науку игрока?">Сбросить всё</button><button class="btn" data-act="techSave">Сохранить изменения</button></div>';
+    ['econ', 'mil'].forEach((tree) => {
+      const ts = Object.values(D.TECHS).filter((t) => t.tree === tree).sort((a, b) => (a.order || 0) - (b.order || 0));
+      h += '<div class="sec">' + (tree === 'econ' ? 'Экономика' : 'Военное дело') + '</div><div class="units">' + ts.map((t) => '<label><span>' + esc(t.name) + ' <span class="muted small">макс. ' + t.max + '</span></span><input type="number" min="0" max="' + t.max + '" data-tech="' + t.id + '" data-v0="' + (p.tech[t.id] || 0) + '" value="' + (p.tech[t.id] || 0) + '"></label>').join('') + '</div>';
+    });
+    return h + '</div>';
+  };
+  PTAB.cmds = function (p) {
+    const ids = Object.keys(p.cmds);
+    let h = '<div class="card"><h3>Командиры игрока (' + ids.length + ')</h3>';
+    ids.sort((a, b) => p.cmds[b].lvl - p.cmds[a].lvl).forEach((id) => {
+      const c = p.cmds[id], d = D.COMMANDERS[id] || { name: id, rarity: 'advanced', skills: [] }, ti = p.cmdInfo[id] || {};
+      const rc = D.RARITY[d.rarity] ? D.RARITY[d.rarity].color : '#aaa';
+      h += '<div class="cmdrow" data-cmd="' + id + '"><span class="nm"><b style="color:' + rc + '">' + esc(d.name) + '</b><br><span class="small muted">таланты ' + (ti.spent || 0) + '/' + (ti.total || 0) + (c.busy ? ' · в походе' : '') + '</span></span>' +
+        '<label>Уровень<input type="number" min="1" max="60" data-f="lvl" value="' + c.lvl + '" title="Уровень 1–60"></label><label>Звёзды<input type="number" min="1" max="6" data-f="stars" value="' + c.stars + '" title="Звёзды 1–6"></label>' +
+        [0, 1, 2, 3].map((i) => '<label title="' + esc(d.skills[i] ? d.skills[i].name : '') + '">Навык ' + (i + 1) + '<input type="number" min="' + (i ? 0 : 1) + '" max="5" data-f="sk' + i + '" value="' + (c.sk[i] || 0) + '"></label>').join('') +
+        '<span class="cb" style="white-space:nowrap"><button class="btn sm ok" data-act="cmdSave" data-id="' + id + '">OK</button> <button class="btn sm" data-act="p" data-a="cmdMax" data-cmd="' + id + '">Макс.</button> <button class="btn sm" data-act="p" data-a="cmdSet" data-cmd="' + id + '" data-reset="1" title="Сбросить таланты">↺</button> <button class="btn sm bad" data-act="p" data-a="cmdDel" data-cmd="' + id + '" data-c="Забрать командира у игрока?">✕</button></span></div>';
+    });
+    const free = Object.values(D.COMMANDERS).filter((d) => !p.cmds[d.id]).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    h += '<div class="row" style="margin-top:12px"><select id="x_cmd">' + free.map((d) => '<option value="' + d.id + '">' + esc(d.name) + ' — ' + esc(D.RARITY[d.rarity] ? D.RARITY[d.rarity].name : '') + '</option>').join('') + '</select><button class="btn ok" data-act="pv" data-a="cmdAdd" data-f="cmd:x_cmd">Выдать командира</button><button class="btn" data-act="p" data-a="cmdAdd" data-all="1" data-c="Выдать игроку всех командиров?">Выдать всех</button><button class="btn" data-act="p" data-a="cmdMax" data-c="Прокачать всех командиров игрока до максимума?">Всех на максимум</button></div>' +
+      '<p class="small muted">Навыки: 0–5 (первый — не ниже 1). При понижении уровня таланты сбрасываются автоматически.</p></div>';
+    return h;
+  };
+  PTAB.items = function (p) {
+    const q = S.itemQ.toLowerCase(), cat = S.itemCat;
+    const items = Object.values(D.ITEMS).filter((it) => (!cat || it.cat === cat) && (!q || it.name.toLowerCase().indexOf(q) >= 0)).sort((a, b) => ((p.items[b.id] ? 1 : 0) - (p.items[a.id] ? 1 : 0)) || a.name.localeCompare(b.name, 'ru'));
+    return '<div class="card"><h3>Предметы</h3><div class="row"><input id="x_iq" type="search" placeholder="Поиск предмета" value="' + esc(S.itemQ) + '" style="flex:1;min-width:160px"><select id="x_ic"><option value="">Все категории</option>' + Object.keys(D.ITEM_CATS).map((c) => '<option value="' + c + '"' + (c === cat ? ' selected' : '') + '>' + esc(D.ITEM_CATS[c]) + '</option>').join('') + '</select><button class="btn pri" data-act="itSave">Сохранить изменения</button></div>' +
+      '<div class="itemgrid">' + items.map((it) => '<label class="' + (p.items[it.id] ? 'own' : '') + '"><span>' + esc(it.name) + '</span><input type="number" min="0" data-item="' + it.id + '" data-v0="' + (p.items[it.id] || 0) + '" value="' + (p.items[it.id] || 0) + '"></label>').join('') + '</div></div>';
+  };
+
+  function closeModal() { $('#modal').classList.remove('show'); S.P = null; }
+
+  /* ---------------------------- действия ---------------------------- */
+  const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
+  async function worldOp(args, confirmText) {
+    if (confirmText && !confirm(confirmText)) return;
+    try { const d = await api('worldOp', args); toast(d.msg || 'Готово'); refreshSum(); if (S.tab !== 'broadcast') go(S.tab); } catch (e) { /* */ }
+  }
+  const ACT = {
+    refresh: () => { refreshSum(); go(S.tab); },
+    reload: () => go(S.tab),
+    logout: async () => { try { await api('logout', {}, true); } catch (e) { /* */ } token = null; lsSet('kg_admin', null); showLogin(); },
+    pg: (b) => { S.pl.page = Math.max(0, S.pl.page + Number(b.dataset.d)); VIEWS.players(); },
+    close: closeModal,
+    pReload: () => openPlayer(S.P.id),
+    p: (b) => { const a = Object.assign({}, b.dataset); const action = a.a; delete a.act; delete a.a; const c = a.c; delete a.c; if (a.reset) { a.resetTal = true; delete a.reset; } pop(action, a, c); },
+    pv: (b) => {
+      const args = {};
+      (b.dataset.f || '').split(',').filter(Boolean).forEach((pair) => { const kv = pair.split(':'); args[kv[0]] = val(kv[1]); });
+      pop(b.dataset.a, args, b.dataset.c);
+    },
+    resSet: () => { const res = {}; $$('[data-res]').forEach((i) => { res[i.dataset.res] = Number(i.value); }); pop('res', { res: res }); },
+    resAdd: () => { const res = {}; $$('[data-res]').forEach((i) => { res[i.dataset.res] = Number(i.value) - Math.floor(S.P.res[i.dataset.res]); }); pop('addRes', { res: res }); },
+    resQuick: (b) => { const v = Number(b.dataset.v), res = {}; ['food', 'wood', 'stone', 'gold'].forEach((r) => { res[r] = v; }); if (b.dataset.g) res.gems = Number(b.dataset.g); pop('addRes', { res: res }); },
+    bSet: (b) => { const i = $('[data-bkey="' + b.dataset.key + '"]'); pop('building', { key: b.dataset.key, l: Number(i.value) }); },
+    city: () => pop('city', { l: Number(val('x_city')), onlyUp: $('#x_up').checked }, 'Отстроить город игрока до ' + val('x_city') + ' уровня?'),
+    trSave: () => { const tr = {}; $$('[data-unit]').forEach((i) => { const v = Number(i.value) || 0; if (v !== (S.P.troops[i.dataset.unit] || 0)) tr[i.dataset.unit] = v; }); if (!Object.keys(tr).length) { toast('Нет изменений'); return; } pop('troops', { troops: tr }); },
+    techSave: async () => {
+      const ch = $$('[data-tech]').filter((i) => Number(i.value) !== Number(i.dataset.v0));
+      if (!ch.length) { toast('Нет изменений'); return; }
+      for (const i of ch) { try { await api('playerOp', { id: S.P.id, action: 'tech', tech: i.dataset.tech, l: Number(i.value) }); } catch (e) { return; } }
+      toast('Наука обновлена: ' + ch.length); openPlayer(S.P.id, 'tech');
+    },
+    cmdSave: (b) => { const row = $('.cmdrow[data-cmd="' + b.dataset.id + '"]'); const g = (f) => Number($('[data-f="' + f + '"]', row).value); pop('cmdSet', { cmd: b.dataset.id, lvl: g('lvl'), stars: g('stars'), sk: [g('sk0'), g('sk1'), g('sk2'), g('sk3')] }); },
+    itSave: () => { const it = {}; $$('[data-item]').forEach((i) => { if (Number(i.value) !== Number(i.dataset.v0)) it[i.dataset.item] = Number(i.value) || 0; }); if (!Object.keys(it).length) { toast('Нет изменений'); return; } pop('items', { items: it }); },
+    w: (b) => worldOp({ action: b.dataset.a }, b.dataset.c),
+    spawn: () => worldOp({ action: 'spawn', kind: val('sk'), n: Number(val('sn')), minLvl: Number(val('sl1')) || 0, maxLvl: Number(val('sl2')) || Number(val('sl1')) || 0, zone: Number(val('sz')), res: val('sr') || null }),
+    clear: () => worldOp({ action: 'clear', kind: val('ck'), minLvl: Number(val('cl1')) || 0, maxLvl: Number(val('cl2')) || 0, res: val('cr') || null, limit: Number(val('cn')) || 0 }, 'Убрать выбранные объекты с карты?'),
+    addBots: () => worldOp({ action: 'addBots', n: Number(val('bn')) }),
+    rmBots: (b) => worldOp(b.dataset.m === 'all' ? { action: 'removeBots', all: true } : { action: 'removeBots', mode: 'weak', n: Number(val('bn')) }, b.dataset.m === 'all' ? 'Удалить всех ИИ-правителей?' : 'Удалить ' + val('bn') + ' слабейших ИИ?'),
+    saveCfg: async () => { try { await api('settings', { cfg: readCfg($('#cfg')) }); toast('Настройки сохранены'); refreshSum(); VIEWS.settings(); } catch (e) { /* */ } },
+    defCfg: async () => { if (!confirm('Вернуть все настройки игры к стандартным?')) return; try { await api('settings', { cfg: {} }); toast('Настройки сброшены'); VIEWS.settings(); } catch (e) { /* */ } },
+    alEdit: async (b) => {
+      const name = prompt('Название альянса', b.dataset.name); if (name == null) return;
+      const tag = prompt('Тег (2–4 символа)', b.dataset.tag); if (tag == null) return;
+      try { await api('allianceOp', { id: b.dataset.id, action: 'edit', name: name, tag: tag }); toast('Сохранено'); VIEWS.alliances(); } catch (e) { /* */ }
+    },
+    alDel: async (b) => { if (!confirm('Распустить альянс «' + b.dataset.name + '»?')) return; try { await api('allianceOp', { id: b.dataset.id, action: 'disband' }); toast('Альянс распущен'); VIEWS.alliances(); } catch (e) { /* */ } },
+    mPrice: (b) => worldOp({ action: 'market', sub: 'setPrice', res: b.dataset.r, price: Number(val('mp_' + b.dataset.r)) }),
+    m: (b) => worldOp({ action: 'market', sub: b.dataset.s, botsOnly: !!b.dataset.b, id: b.dataset.id || undefined }, b.dataset.s === 'resetPrices' ? 'Сбросить курсы и историю сделок?' : b.dataset.id ? null : 'Выполнить? Резервы и ставки вернутся владельцам.'),
+    mute: async (b) => { try { await api('playerOp', { id: b.dataset.id, action: 'mute', hours: Number(b.dataset.h) }); toast('Чат ограничен на ' + b.dataset.h + ' ч'); VIEWS.chat(); } catch (e) { /* */ } },
+    announce: () => worldOp({ action: 'announce', title: val('an_t'), text: val('an_x'), chat: $('#an_c').checked, toast: $('#an_s').checked, mail: $('#an_m').checked }),
+    gift: () => {
+      const res = {}; RES.forEach((r) => { res[r] = Number(val('gf_' + r)) || 0; });
+      const items = {}; if (val('gf_i')) items[val('gf_i')] = Number(val('gf_n')) || 1;
+      worldOp({ action: 'gift', res: res, items: items, text: val('gf_x'), onlineOnly: $('#gf_o').checked, bots: $('#gf_b').checked }, 'Отправить подарок?');
+    }
+  };
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]');
+    if (t && t.closest('#nav, #main')) { e.preventDefault(); go(t.dataset.tab); return; }
+    const pt = e.target.closest('[data-ptab]');
+    if (pt) { S.ptab = pt.dataset.ptab; renderPlayer(); return; }
+    const pr = e.target.closest('[data-pid]');
+    if (pr && !e.target.closest('[data-act]')) { openPlayer(pr.dataset.pid, 'main'); return; }
+    const a = e.target.closest('[data-act]');
+    if (a && ACT[a.dataset.act]) { e.preventDefault(); ACT[a.dataset.act](a); return; }
+    if (e.target.id === 'modal') closeModal();
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'x_iq') { S.itemQ = e.target.value; const pos = e.target.selectionStart; $('#pbody').innerHTML = PTAB.items(S.P); const i = $('#x_iq'); i.focus(); i.setSelectionRange(pos, pos); }
+  });
+  document.addEventListener('change', (e) => { if (e.target.id === 'x_ic') { S.itemCat = e.target.value; $('#pbody').innerHTML = PTAB.items(S.P); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#modal').classList.contains('show')) closeModal(); });
+
+  if (token) start(); else showLogin();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Cell‑Shaded здание – пример</title>
+<style>
+  body,html{margin:0;padding:0;height:100%;overflow:hidden;background:#21252b}
+  canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+
+<canvas id="gl"></canvas>
+
+<script type="module">
+/* -------------------------------------------------
+   Библиотеки через CDN
+   ------------------------------------------------- */
+import * as THREE               from './three.module.js';
+import {OrbitControls}          from 'https://cdn.jsdelivr.net/npm/three@0.162/examples/jsm/controls/OrbitControls.js';
+import {EffectComposer}         from 'https://cdn.jsdelivr.net/npm/three@0.162/examples/jsm/postprocessing/EffectComposer.js';
+import {RenderPass}             from 'https://cdn.jsdelivr.net/npm/three@0.162/examples/jsm/postprocessing/RenderPass.js';
+import {ShaderPass}             from 'https://cdn.jsdelivr.net/npm/three@0.162/examples/jsm/postprocessing/ShaderPass.js';
+import {SSAOShader}             from 'https://cdn.jsdelivr.net/npm/three@0.162/examples/jsm/shaders/SSAOShader.js';
+import {UnrealBloomPass}        from 'https://cdn.jsdelivr.net/npm/three@0.162/examples/jsm/postprocessing/UnrealBloomPass.js';
+
+/* -------------------------------------------------
+   1️⃣ Инициализация сцены, камеры и рендера
+   ------------------------------------------------- */
+const canvas   = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled      = true;
+renderer.shadowMap.type         = THREE.PCFSoftShadowMap;
+
+const scene    = new THREE.Scene();
+scene.background = new THREE.Color(0x21252b);
+
+const camera   = new THREE.PerspectiveCamera(
+        45, innerWidth/innerHeight, 0.1, 200);
+camera.position.set(8,10,12);
+camera.lookAt(0,0,0);
+
+/* -------------------------------------------------
+   2️⃣ Свет
+   ------------------------------------------------- */
+const hemi = new THREE.HemisphereLight(0x80c0ff, 0x404040, 1.3);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(12,20,10);
+sun.castShadow = true;
+sun.shadow.mapSize.width  = 1024;
+sun.shadow.mapSize.height = 1024;
+sun.shadow.camera.near    = 0.5;
+sun.shadow.camera.far     = 50;
+scene.add(sun);
+
+/* -------------------------------------------------
+   3️⃣ Пол (для приёма теней)
+   ------------------------------------------------- */
+const floorGeo = new THREE.PlaneGeometry(100,100);
+const floorMat = new THREE.MeshStandardMaterial({color:0x2a2e38});
+const floor    = new THREE.Mesh(floorGeo,floorMat);
+floor.rotation.x = -Math.PI/2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+/* -------------------------------------------------
+   4️⃣ Здание (прямоугольный склад)
+   ------------------------------------------------- */
+function createWarehouse(){
+    const group = new THREE.Group();
+
+    /* – Стены – */
+    const wallGeo = new THREE.BoxGeometry(6,4,4);
+    const wallMat = new THREE.MeshToonMaterial({
+        color:0x5c8bd1,
+        gradientMap: generateGradientTexture(),
+    });
+    const walls = new THREE.Mesh(wallGeo,wallMat);
+    walls.castShadow   = true;
+    walls.receiveShadow= true;
+    group.add(walls);
+
+    /* – Крыша‑панель (полупрозрачная) – */
+    const roofGeo = new THREE.PlaneGeometry(6.2,4.2);
+    const roofMat = new THREE.MeshToonMaterial({
+        color:0x00cfff,
+        opacity:0.7,
+        transparent:true,
+        gradientMap: generateGradientTexture(),
+    });
+    const roof   = new THREE.Mesh(roofGeo,roofMat);
+    roof.rotation.x = -Math.PI/2;
+    roof.position.y = 4.01;          // над стенами
+    roof.receiveShadow = true;
+    group.add(roof);
+
+    /* – Декоративные «трубки» (анимация) – */
+    const pipeGeo = new THREE.CylinderGeometry(0.15,0.15,2,8);
+    const pipeMat = new THREE.MeshStandardMaterial({color:0xf5c542});
+    for(let i=-1; i<=1; i+=2){
+        const p = new THREE.Mesh(pipeGeo,pipeMat);
+        p.position.set(i*2.4,2,1.9);
+        p.castShadow = true;
+        group.add(p);
+    }
+
+    /* – Окна (прямоугольные «выемки») – */
+    const winGeo = new THREE.BoxGeometry(0.8,1.2,0.02);
+    const winMat = new THREE.MeshStandardMaterial({
+        color:0x88caff,
+        emissive:0x112244,
+        roughness:0.4,
+        metalness:0
+    });
+    const winPos = [
+        [-1.5,2,2.01],
+        [ 1.5,2,2.01]
+    ];
+    winPos.forEach(p=>{
+        const w = new THREE.Mesh(winGeo,winMat);
+        w.position.set(...p);
+        group.add(w);
+    });
+
+    return group;
+}
+
+/* -------------------------------------------------
+   5️⃣ Генерация градиентной текстуры для Toon‑Shader
+   (чёрно‑серый «step» градиент)
+   ------------------------------------------------- */
+function generateGradientTexture(){
+    const size = 256;
+    const data = new Uint8Array(3*size);
+    for(let i=0;i<size;i++){
+        // три уровня: тёмный → средний → яркий
+        const v = (i<85) ? 0 : (i<170 ? 128 : 255);
+        data[i*3]   = v;
+        data[i*3+1] = v;
+        data[i*3+2] = v;
+    }
+    const tex = new THREE.DataTexture(data,size,1,THREE.RGBFormat);
+    tex.needsUpdate = true;
+    return tex;
+}
+
+/* -------------------------------------------------
+   6️⃣ Добавляем здание в сцену
+   ------------------------------------------------- */
+scene.add(createWarehouse());
+
+/* -------------------------------------------------
+   7️⃣ Управление камерой (OrbitControls)
+   ------------------------------------------------- */
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enablePan   = false;
+controls.minDistance = 8;
+controls.maxDistance = 30;
+controls.rotateSpeed = 0.5;
+
+/* -------------------------------------------------
+   8️⃣ Пост‑процессинг: SSAO + Bloom
+   ------------------------------------------------- */
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+
+/* ---- SSAO ---- */
+const ssaoPass = new ShaderPass(SSAOShader);
+ssaoPass.uniforms['tDepth'].value          = composer.renderTarget2.texture;
+ssaoPass.uniforms['size'].value           = new THREE.Vector2(innerWidth, innerHeight);
+ssaoPass.uniforms['cameraNear'].value     = camera.near;
+ssaoPass.uniforms['cameraFar'].value      = camera.far;
+ssaoPass.uniforms['onlyAO'].value         = false;
+ssaoPass.uniforms['aoClamp'].value        = 0.5;
+ssaoPass.uniforms['lumInfluence'].value   = 0.7;
+composer.addPass(ssaoPass);
+
+/* ---- Bloom (для лёгкой подсветки крыши) ---- */
+const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(innerWidth, innerHeight), 
+    0.25,      // strength
+    0.4,       // radius
+    0.85);     // threshold
+composer.addPass(bloomPass);
+
+/* -------------------------------------------------
+   9️⃣ Основной рендер‑цикл
+   ------------------------------------------------- */
+function animate(time){
+    requestAnimationFrame(animate);
+    controls.update();
+    composer.render();          // <-- вместо renderer.render()
+}
+animate();
+
+/* -------------------------------------------------
+   🔧 Обновление размеров окна
+   ------------------------------------------------- */
+window.addEventListener('resize',()=>{
+    const w = innerWidth, h = innerHeight;
+    camera.aspect = w/h; camera.updateProjectionMatrix();
+
+    renderer.setSize(w,h);
+    composer.setSize(w,h);
+
+    ssaoPass.uniforms['size'].value.set(w,h);
+});
+</script>
+</body>
+</html>
