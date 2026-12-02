@@ -21,7 +21,7 @@
     goldmine: [[14, 24.2], [17.6, 24.2], [14, 27.6], [17.6, 27.6]]
   };
   const SIZE = { cityhall: 3.2, castle: 2.8, monument: 1.4, courier: 1.3, shop: 1.4, buildershut: 1.2, watchtower: 1.2, blacksmith: 1.6, scoutcamp: 1.8 };
-  const HEIGHT = { cityhall: 140, castle: 85, watchtower: 105, academy: 85, monument: 85, alliancecenter: 75 };
+  const HEIGHT = { cityhall: 140, castle: 85, watchtower: 105, academy: 85, monument: 85, alliancecenter: 75, lumbermill: 68, tavern: 86 };
   function sizeOf(t) { return SIZE[t] || 2; }
   function slotPos(t, n) { const s = SLOTS[t]; if (!s) return null; return Array.isArray(s[0]) ? s[(n || 1) - 1] : s; }
 
@@ -480,7 +480,7 @@
       if (hov) { ctx.save(); ctx.filter = 'brightness(1.15)'; }
       A.drawSprite(ctx, spr, p[0], p[1], sc);
       if (hov) ctx.restore();
-      if (A.drawBuildingAnim) A.drawBuildingAnim(ctx, spr, b.x, b.y, sc, t);
+      if (A.drawBuildingAnim) A.drawBuildingAnim(ctx, spr, b.x, b.y, sc, t, env);
       spr.flags.forEach((f, i) => { const fp = A.P(b.x + f[0] * sc, b.y + f[1] * sc, f[2] * sc); A.drawFlag(ctx, fp[0], fp[1], 1, civColor, t, i + b.x); });
       if (!(window.G && window.G.lowGfx) || Math.random() < 0.5) spr.smoke.forEach((s) => { if (Math.random() < 0.04) City.particles.push({ x: b.x + s[0] * sc, y: b.y + s[1] * sc, z: s[2] * sc, life: 0, max: 2.5 + Math.random() * 1.5, r: 2 + Math.random() * 2, vx: 0.1 + Math.random() * 0.1 }); });
       // работники у здания

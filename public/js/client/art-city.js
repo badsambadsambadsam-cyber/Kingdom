@@ -790,21 +790,13 @@
     return { prims: p, smoke: [[-0.85, -0.78, 28]], mill: mill ? [mill] : [], actors: [{ x: 0.0, y: 0.3, act: 'hoe' }, { x: 0.55, y: 0.65, act: 'hoe', dir: -1 }] };
   };
   GEO.lumbermill = function (t, m) {
+    if (window.LumbermillArt && window.LumbermillArt.build) {
+      return window.LumbermillArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(ground(0.1, 0.1, 1.8, 1.8, '#9a8a5a'));
     p.push(tbox(-0.45, -0.55, 0, 0.95, 0.65, 14 + t * 2, '#93653a', { tex: 'plank', win: { n: 1, nx: 1 }, door: { pos: 0.3, ww: 0.13, hh: 11, double: true, flat: true } }));
     p.push(tgable(-0.45, -0.55, 14 + t * 2, 0.95, 0.65, 10, t === 0 ? '#7a5a3a' : m.roofC, 'x', { tex: 'shingle' }));
-    // пильная рама с диском
-    p.push(custom(0.35, -0.35, 0, function (ctx) {
-      box(0.35, -0.35, 0, 0.5, 0.2, 7, '#6d4424').draw(ctx);
-      const c = P(0.35, -0.24, 10);
-      ctx.fillStyle = '#b8bec4'; ctx.beginPath(); ctx.arc(c[0], c[1], 5.5, 0, 7); ctx.fill();
-      ctx.fillStyle = '#7d848b'; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(c[0] + Math.cos(a) * 5.5, c[1] + Math.sin(a) * 5.5); ctx.lineTo(c[0] + Math.cos(a + 0.2) * 7, c[1] + Math.sin(a + 0.2) * 7); ctx.lineTo(c[0] + Math.cos(a + 0.4) * 5.5, c[1] + Math.sin(a + 0.4) * 5.5); ctx.fill(); }
-      ctx.fillStyle = '#555'; ctx.beginPath(); ctx.arc(c[0], c[1], 1.2, 0, 7); ctx.fill();
-    }));
-    p.push(logpile(0.45, 0.45, 4, 'y'), logpile(-0.35, 0.55, 3, 'x'), stump(0.0, 0.2), stump(-0.75, 0.05));
-    p.push(sign('y', -0.05, -0.22, 12, 'axe'));
-    trees([[-0.85, 0.75, 0.75, '#2f6b33', 'pine'], [0.9, -0.85, 0.85, '#356f34', 'pine'], [-0.9, -0.95, 0.7, '#2f6b33', 'pine']]).forEach((q) => p.push(q));
     return { prims: p, actors: [{ x: 0.0, y: 0.3, act: 'chop' }] };
   };
   GEO.quarry = function (t, m) {
@@ -937,24 +929,16 @@
     return { prims: p, flags: [[-0.75, 0.75, 46], [0.75, 0.75, 46], [0.75, -0.75, 46]], actors: [{ x: 0.3, y: 1.0, act: 'guard' }] };
   };
   GEO.tavern = function (t, m) {
+    if (window.TavernArt && window.TavernArt.build) {
+      return window.TavernArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     const wall = t === 0 ? m.plaster : '#e5dccb';
     p.push(tbox(-0.1, -0.2, 0, 1.3, 1.0, 12, t === 0 ? m.plaster : m.stoneW, { tex: t === 0 ? 'timber' : 'stone', win: { n: 2, nx: 2, lit: true, hh: 6, zb: 3.5, skip: (r, i) => i === 1 }, door: { pos: 0.7, ww: 0.1, hh: 10, col: '#7a2e1e' } }));
-    // выступающий второй этаж
     p.push(tbox(-0.1, -0.2, 12, 1.4, 1.1, 12, wall, { tex: 'timber', win: { n: 3, nx: 2, shutter: m.shutter, flowers: true, hh: 5, zb: 3 } }));
     p.push(tgable(-0.1, -0.2, 24, 1.4, 1.1, 14, t === 0 ? '#b08a48' : m.roofC, 'x', { tex: m.roofT, gableWin: true }));
     p.push(chimney(-0.55, -0.55, 26, 14));
     p.push(sign('y', 0.45, 0.35, 15, 'mug', { col: '#7a3b10' }));
-    p.push(barrel(0.8, 0.0), barrel(0.85, 0.15), barrel(0.72, 0.12, 0));
-    // столы со скамьями
-    p.push(custom(-0.35, 0.75, 0, function (ctx) {
-      [[-0.45, 0.72], [0.1, 0.78]].forEach((c) => {
-        box(c[0], c[1], 4, 0.28, 0.16, 1.2, '#8a5a2e').draw(ctx);
-        box(c[0], c[1] - 0.13, 2.5, 0.28, 0.05, 0.8, '#6d4424').draw(ctx);
-        box(c[0], c[1] + 0.13, 2.5, 0.28, 0.05, 0.8, '#6d4424').draw(ctx);
-        const q = P(c[0] + 0.05, c[1], 5.5); ctx.fillStyle = '#d9a441'; ctx.fillRect(q[0] - 1, q[1] - 2.5, 2.2, 2.8); ctx.fillStyle = '#fff6d0'; ctx.fillRect(q[0] - 1, q[1] - 3, 2.2, 0.8);
-      });
-    }));
     return { prims: p, smoke: [[-0.55, -0.55, 42]], actors: [{ x: -0.25, y: 0.95, act: 'drink' }, { x: 0.3, y: 0.98, act: 'drink', dir: -1 }] };
   };
   GEO.tradingpost = function (t, m) {
@@ -1097,7 +1081,7 @@
     const sh = type === 'cityhall' || type === 'castle' ? 1 : 0.75;
     ctx.beginPath(); ctx.ellipse(6, 6, 72 * sh, 31 * sh, 0, 0, 7); ctx.fill();
     T.renderPrims(ctx, g.prims);
-    const spr = cropSprite({ canvas: c, ox: ox, oy: oy, w: W, h: H, flags: g.flags || [], smoke: g.smoke || [], mill: g.mill || [], glow: g.glow || [], fire: g.fire || [], actors: g.actors || [] });
+    const spr = cropSprite({ canvas: c, ox: ox, oy: oy, w: W, h: H, flags: g.flags || [], smoke: g.smoke || [], mill: g.mill || [], sawmills: g.sawmills || [], taverns: g.taverns || [], glow: g.glow || [], fire: g.fire || [], actors: g.actors || [] });
     cache.set(key, spr);
     return spr;
   }
@@ -1121,8 +1105,18 @@
     return spr;
   }
 
-  // анимированные детали поверх спрайта: мельница, огонь, свечение
-  function drawAnimated(ctx, spr, bx, by, sc, t) {
+  // анимированные детали поверх спрайта: мельница, лесопилка, огонь, свечение
+  function drawAnimated(ctx, spr, bx, by, sc, t, env) {
+    if (spr.sawmills && spr.sawmills.length && window.LumbermillArt && window.LumbermillArt.drawAnim) {
+      spr.sawmills.forEach((sm) => {
+        window.LumbermillArt.drawAnim(ctx, sm, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.taverns && spr.taverns.length && window.TavernArt && window.TavernArt.drawAnim) {
+      spr.taverns.forEach((tv) => {
+        window.TavernArt.drawAnim(ctx, tv, bx, by, sc, t, P, env);
+      });
+    }
     spr.mill.forEach((mm) => {
       const c = P(bx + mm[0] * sc, by + mm[1] * sc, mm[2] * sc);
       ctx.save(); ctx.translate(c[0], c[1]);
@@ -1163,6 +1157,21 @@
   A.buildingSprite = buildingSprite;
   A.cropSprite = cropSprite;
   A.drawBuildingAnim = drawAnimated;
+  A.buildingIcon = function (type, civColor) {
+    return T.makeIcon('bld' + type + civColor, 96, function (ctx, s) {
+      const spr = buildingSprite(type, 5, civColor);
+      ctx.fillStyle = '#3b2f22'; T.roundRect(ctx, 0, 0, s, s, 10); ctx.fill();
+      const sc = type === 'tavern' ? 0.45 : type === 'lumbermill' ? 0.56 : 0.62;
+      const oy = type === 'tavern' ? s * 0.77 : type === 'lumbermill' ? s * 0.74 : s * 0.78;
+      ctx.drawImage(spr.canvas, s / 2 - spr.ox * sc, oy - spr.oy * sc, spr.w * sc, spr.h * sc);
+      if ((spr.sawmills && spr.sawmills.length) || (spr.taverns && spr.taverns.length) || (spr.mill && spr.mill.length)) {
+        ctx.save();
+        ctx.translate(s / 2, oy);
+        drawAnimated(ctx, spr, 0, 0, sc, 0.35);
+        ctx.restore();
+      }
+    });
+  };
   A.emblem = emblem;
   A.cityProps = { tbox: tbox, tgable: tgable, tpyramid: tpyramid, ttower: ttower, sign: sign, banner: banner, barrel: barrel, crate: crate, sack: sack, tent: tent, horse: horse, fence: fence, stall: stall, logpile: logpile, stoneblocks: stoneblocks, well: well, lamp: lamp, flowerbed: flowerbed, haystack: haystack, cartProp: cartProp, M: M, wallTex: wallTex, poly: poly, seg: seg };
   // иконки зданий пересчитать с новой графикой

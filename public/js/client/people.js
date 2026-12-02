@@ -111,7 +111,7 @@
     }
     // корпус с наклоном
     ctx.save(); ctx.translate(0, -6.5); ctx.rotate(lean); ctx.translate(0, 6.5);
-    if (o.carry === 'sack' && !back) drawCarry(ctx, o, 'sackBack');
+    if ((o.carry === 'sack' || o.carry === 'pack') && !back) drawCarry(ctx, o, o.carry === 'pack' ? 'pack' : 'sackBack');
     if (o.quiver && !back) { ctx.fillStyle = '#6d4424'; ctx.save(); ctx.translate(-2.6, -10); ctx.rotate(-0.35); ctx.fillRect(-1, -3, 2, 7); ctx.fillStyle = '#e8e2d0'; ctx.fillRect(-1, -4.5, 0.6, 1.5); ctx.fillRect(0.2, -5, 0.6, 2); ctx.restore(); }
     const hemY = o.robe ? -0.6 : -5.2, hemW = o.robe ? 3.6 + (walking ? Math.abs(sw) * 0.4 : 0) : 3.0;
     // тело
@@ -122,6 +122,14 @@
     if (o.fur) { ctx.fillStyle = '#a8916e'; ctx.beginPath(); ctx.ellipse(0, -12.2, 3.4, 1.6, 0, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(60,40,20,0.35)'; for (let i = 0; i < 4; i++) ctx.fillRect(-2.6 + i * 1.6, -12.4, 0.6, 1.4); }
     if (o.mail) { ctx.fillStyle = 'rgba(200,205,210,0.55)'; ctx.fillRect(-2.4, -12.3, 4.8, 3.2); ctx.fillStyle = 'rgba(80,80,90,0.35)'; for (let i = 0; i < 4; i++) ctx.fillRect(-2.2 + i * 1.2, -11.8, 0.5, 2.6); }
     if (o.apron) { ctx.fillStyle = o.apron; ctx.beginPath(); ctx.moveTo(-1.8, -9); ctx.lineTo(1.8, -9); ctx.lineTo(2.2, o.robe ? -1.4 : -4.8); ctx.lineTo(-2.2, o.robe ? -1.4 : -4.8); ctx.closePath(); ctx.fill(); }
+    if (o.overalls) {
+      ctx.fillStyle = o.overalls;
+      ctx.beginPath(); ctx.moveTo(-2.1, -9.8); ctx.lineTo(2.1, -9.8); ctx.lineTo(2.8, -5.0); ctx.lineTo(-2.8, -5.0); ctx.closePath(); ctx.fill();
+      ctx.fillRect(-1.8, -12.3, 0.85, 2.7); ctx.fillRect(0.95, -12.3, 0.85, 2.7);
+      ctx.fillStyle = '#e5b94c'; ctx.fillRect(-1.6, -10.1, 0.55, 0.55); ctx.fillRect(1.1, -10.1, 0.55, 0.55);
+      ctx.strokeStyle = shade(o.overalls, -0.3); ctx.lineWidth = 0.45;
+      ctx.strokeRect(-1.3, -8.5, 2.6, 1.8);
+    }
     ctx.fillStyle = o.belt; ctx.fillRect(-2.3, -8.1, 4.6, 0.9);
     if (o.belt === '#d4a017') { ctx.fillStyle = '#fff2a0'; ctx.fillRect(-0.4, -8.1, 0.9, 0.9); }
     // голова
@@ -142,8 +150,8 @@
       if (p.mouth) { ctx.fillStyle = '#6a2a1a'; ctx.fillRect(0.8, -13.9, 1.2, 0.5); }
     }
     drawHat(ctx, o, back);
-    if (o.carry && o.carry !== 'sack') drawCarry(ctx, o, o.carry, back);
-    if (o.carry === 'sack' && back) drawCarry(ctx, o, 'sackBack');
+    if (o.carry && o.carry !== 'sack' && o.carry !== 'pack') drawCarry(ctx, o, o.carry, back);
+    if ((o.carry === 'sack' || o.carry === 'pack') && back) drawCarry(ctx, o, o.carry === 'pack' ? 'pack' : 'sackBack');
     // передняя рука
     drawArm(ctx, 2.0, armF, sleeve, o.skin, back ? null : p.tool, p.toolA, o, back);
     if (o.shield && !back && !p.noShield) drawShield(ctx, o.shield);
@@ -231,6 +239,43 @@
         line(hx, hy + 1, hx + dx * 3, hy - 6, '#6d4c2f', 1);
         break;
       }
+      case 'greatsword': {
+        const bx = hx + dx * 11.5, by = hy + dy * 11.5;
+        // клинок двуручного меча
+        ctx.fillStyle = '#dde5ec'; ctx.strokeStyle = '#24140b'; ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.moveTo(hx - nx * 1.45, hy - ny * 1.45);
+        ctx.lineTo(hx + dx * 9.8 - nx * 1.6, hy + dy * 9.8 - ny * 1.6);
+        ctx.lineTo(bx, by);
+        ctx.lineTo(hx + dx * 9.8 + nx * 1.6, hy + dy * 9.8 + ny * 1.6);
+        ctx.lineTo(hx + nx * 1.45, hy + ny * 1.45);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        line(hx + dx * 1.0, hy + dy * 1.0, hx + dx * 9.0, hy + dy * 9.0, '#ffffff', 0.55);
+        // гарда и навершие
+        line(hx - nx * 2.5, hy - ny * 2.5, hx + nx * 2.5, hy + ny * 2.5, '#c48f2a', 1.35);
+        line(hx, hy, hx - dx * 2.8, hy - dy * 2.8, '#5a3519', 1.15);
+        ctx.fillStyle = '#e0b44a'; ctx.beginPath(); ctx.arc(hx - dx * 3.1, hy - dy * 3.1, 0.9, 0, TAU); ctx.fill();
+        break;
+      }
+      case 'staff': {
+        // посох волшебника со светящимся розово-фиолетовым кристаллом
+        line(hx, hy + 6.5, hx, hy - 11.0, '#6a401f', 1.25);
+        line(hx - 0.8, hy - 10.6, hx, hy - 12.2, '#4a2b14', 0.7);
+        line(hx + 0.8, hy - 10.6, hx, hy - 12.2, '#4a2b14', 0.7);
+        const cy = hy - 13.0;
+        const gr = ctx.createRadialGradient(hx, cy, 0.3, hx, cy, 4.6);
+        gr.addColorStop(0, 'rgba(255,155,255,0.85)');
+        gr.addColorStop(0.5, 'rgba(210,70,240,0.45)');
+        gr.addColorStop(1, 'rgba(180,40,220,0)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(hx, cy, 4.6, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#e060f5'; ctx.strokeStyle = '#3a144d'; ctx.lineWidth = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(hx, cy - 2.3); ctx.lineTo(hx + 1.45, cy); ctx.lineTo(hx, cy + 2.0); ctx.lineTo(hx - 1.45, cy); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffd6ff'; ctx.beginPath(); ctx.arc(hx - 0.3, cy - 0.6, 0.55, 0, TAU); ctx.fill();
+        break;
+      }
     }
   }
   function drawShield(ctx, col) {
@@ -260,6 +305,13 @@
         if (o.plume) { ctx.strokeStyle = o.plume; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-1.6, -17.6); ctx.quadraticCurveTo(-3.6, -20.4, -4.6, -18.6); ctx.stroke(); }
         if (o.lampHat && !back) { ctx.fillStyle = '#ffd54a'; ctx.fillRect(1.6, -18, 1.2, 1); }
         break;
+      case 'workcap':
+        ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0.1, -16.4, 2.55, Math.PI, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = shade(c, -0.22);
+        ctx.beginPath(); ctx.ellipse(back ? -1.2 : 1.5, -16.4, 2.1, 0.65, 0.08, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#24140a'; ctx.lineWidth = 0.45;
+        ctx.beginPath(); ctx.arc(0.1, -16.4, 2.55, Math.PI, 0); ctx.stroke();
+        break;
       case 'scarf':
         ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0.2, -15.6, 2.85, Math.PI * 0.95, Math.PI * 0.05); ctx.lineTo(-2.2, -12.8); ctx.lineTo(-2.9, -15.2); ctx.fill();
         if (back) { ctx.beginPath(); ctx.arc(0.2, -15.4, 2.8, 0, TAU); ctx.fill(); }
@@ -272,6 +324,20 @@
       case 'turban':
         ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0.2, -17.2, 2.9, 1.9, 0, 0, TAU); ctx.fill();
         ctx.strokeStyle = shade(c, -0.2); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(-2.4, -17.6); ctx.quadraticCurveTo(0.2, -16, 2.8, -17.8); ctx.stroke();
+        break;
+      case 'wizard':
+        // широкополая остроконечная шляпа волшебника с золотой лентой
+        ctx.fillStyle = shade(c, -0.18); ctx.strokeStyle = '#24140b'; ctx.lineWidth = 0.55;
+        ctx.beginPath(); ctx.ellipse(0.2, -16.8, 4.9, 1.35, -0.06, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.moveTo(-2.6, -17.0);
+        ctx.quadraticCurveTo(-1.2, -21.2, -2.2, -23.8);
+        ctx.quadraticCurveTo(0.8, -22.2, 2.8, -17.0);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#e5b83b';
+        ctx.fillRect(-2.4, -17.8, 5.0, 0.85);
         break;
     }
   }
@@ -300,6 +366,11 @@
         break;
       case 'book':
         ctx.fillStyle = '#7a2a1a'; ctx.fillRect(1.4, -10.2, 2.6, 3.2); ctx.fillStyle = '#efe3c2'; ctx.fillRect(1.6, -10, 0.5, 2.8);
+        break;
+      case 'pack':
+        ctx.fillStyle = '#8b5a2e'; ctx.strokeStyle = '#24140b'; ctx.lineWidth = 0.55;
+        ctx.beginPath(); ctx.ellipse(-2.5, -10.4, 2.2, 2.8, -0.18, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#c4924c'; ctx.fillRect(-3.6, -11.4, 2.2, 0.75);
         break;
     }
   }
@@ -456,9 +527,65 @@
     const o = look(role, seed, civ);
     if (a.robe) o.tunic = a.robe;
     if (a.act === 'chop') { o.carry = null; o.hat = null; }
-    if (a.act === 'hammer' || a.act === 'mine' || a.act === 'hoe' || a.act === 'sell' || a.act === 'drink') o.carry = null;
+    if (a.act === 'hammer' || a.act === 'mine' || a.act === 'hoe' || a.act === 'sell' || a.act === 'drink' || a.act === 'sawyer') o.carry = null;
     if (a.act === 'train') { o.shield = civ; o.hat = 'helmet'; o.hatCol = '#a7adb3'; o.mail = false; o.tunic = shade(civ, -0.1); }
     if (a.act === 'carry') o.carry = hashN(seed) < 0.5 ? 'crate' : 'sack';
+    if (a.lumberjack) {
+      o.tunic = a.lumberjack === 'yellow' ? '#e3a930' : '#c83e2b';
+      o.overalls = '#355c96';
+      o.pants = '#2c4b7a';
+      o.belt = '#243d63';
+      o.beard = true;
+      o.hair = a.lumberjack === 'yellow' ? '#5a3418' : '#7d3d18';
+      o.hat = 'workcap';
+      o.hatCol = a.lumberjack === 'yellow' ? '#3d6b8e' : '#3f6f75';
+      o.carry = null;
+      o.s = 1.08;
+    }
+    if (a.tavernHero) {
+      o.carry = null;
+      o.hat = null;
+      o.robe = false;
+      o.mail = false;
+      o.overalls = null;
+      if (a.tavernHero === 'warrior') {
+        o.tunic = '#737f8c';
+        o.mail = true;
+        o.pants = '#593822';
+        o.belt = '#4a2e1a';
+        o.hair = '#b84a1e';
+        o.beard = true;
+        o.skin = '#f0c49d';
+        o.s = 1.12;
+      } else if (a.tavernHero === 'wizard') {
+        o.robe = true;
+        o.tunic = '#6c3496';
+        o.belt = '#d4a017';
+        o.hair = '#ebe6dc';
+        o.beard = true;
+        o.hat = 'wizard';
+        o.hatCol = '#6c3496';
+        o.skin = '#f2cca8';
+        o.s = 1.06;
+      } else if (a.tavernHero === 'adventurer') {
+        o.tunic = '#3e7b44';
+        o.pants = '#593c22';
+        o.belt = '#3e2614';
+        o.hair = '#6b3d1e';
+        o.beard = false;
+        o.carry = 'pack';
+        o.skin = '#f1c9a5';
+        o.s = 1.02;
+      } else if (a.tavernHero === 'townsman') {
+        o.tunic = '#8a8444';
+        o.pants = '#5a3f24';
+        o.belt = '#4a3220';
+        o.hair = '#e2b84a';
+        o.beard = false;
+        o.skin = '#f4cfa9';
+        o.s = 1.02;
+      }
+    }
     lookCache.set(k, o);
     return o;
   }
@@ -543,6 +670,47 @@
       case 'sell': {
         const c = (t * 0.7 + ph0) % 1;
         p.armF = 0.6 + Math.max(0, Math.sin(c * Math.PI * 2)) * 1.4; p.armB = 0.3 + Math.max(0, -Math.sin(c * Math.PI * 2)) * 1.2; p.mouth = c < 0.5;
+        person(ctx, sx, sy, o, p);
+        break;
+      }
+      case 'sawyer': {
+        const c = (t * 0.85 + ph0) % 1;
+        const push = Math.sin(c * Math.PI * 2);
+        p.armF = 0.85 + push * 0.45;
+        p.armB = 0.72 - push * 0.22;
+        p.lean = 0.08 + Math.max(0, push) * 0.12;
+        person(ctx, sx, sy, o, p);
+        break;
+      }
+      case 'heroTalk': {
+        const c = (t * 0.42 + ph0) % 1;
+        const speaking = c < 0.45;
+        p.mouth = speaking && Math.sin(t * 15 + ph0) > 0;
+        if (a.tavernHero === 'warrior') {
+          p.tool = 'greatsword';
+          p.armF = 1.82 + Math.sin(t * 2.1 + ph0) * 0.06;
+          p.toolA = -4.02;
+          p.armB = 0.22 + (speaking ? Math.max(0, Math.sin(t * 5.2 + ph0)) * 0.85 : 0);
+          p.lean = Math.sin(t * 1.4 + ph0) * 0.04;
+        } else if (a.tavernHero === 'wizard') {
+          p.tool = 'staff';
+          p.armF = 1.15 + Math.sin(t * 1.8 + ph0) * 0.12;
+          p.armB = 0.35 + (speaking ? Math.max(0, Math.sin(t * 5.8 + ph0)) * 0.95 : 0.1);
+          p.lean = Math.sin(t * 1.3 + ph0) * 0.03;
+          if (env && env.spark && Math.sin(t * 3.1 + ph0) > 0.96) {
+            env.spark(sx + fx * 6 * sc, sy - 21 * sc, '#f08cff', 1);
+          }
+        }
+        person(ctx, sx, sy, o, p);
+        break;
+      }
+      case 'chat': {
+        const c = (t * 0.55 + ph0) % 1;
+        const speaking = c < 0.5;
+        p.armF = 0.35 + (speaking ? Math.max(0, Math.sin(t * 6.2 + ph0)) * 1.1 : 0.1);
+        p.armB = 0.25 + (speaking ? Math.max(0, -Math.sin(t * 6.2 + ph0)) * 0.85 : 0.05);
+        p.lean = speaking ? 0.06 : -0.02;
+        p.mouth = speaking && Math.sin(t * 14 + ph0) > 0;
         person(ctx, sx, sy, o, p);
         break;
       }
