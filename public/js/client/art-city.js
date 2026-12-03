@@ -674,14 +674,13 @@
     return { prims: p, flags: fl, smoke: sm, sign: null, actors: [{ x: 0.9, y: 1.7, act: 'guard' }, { x: -0.4, y: 1.7, act: 'guard' }] };
   };
   GEO.barracks = function (t, m) {
+    if (window.BarracksArt && window.BarracksArt.build) {
+      return window.BarracksArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(ground(0.1, 0.55, 1.7, 0.9, '#c9ad78'));
     p.push(tbox(-0.1, -0.35, 0, 1.6, 0.85, 18 + t * 3, t === 0 ? m.plaster : m.stoneW, { tex: m.wtex, win: { n: 3, nx: 1, shutter: m.shutter, hh: 6 }, door: { pos: 0.72, ww: 0.11, hh: 12 } }));
     p.push(tgable(-0.1, -0.35, 18 + t * 3, 1.6, 0.85, 13, m.roofC, 'x', { tex: m.roofT, ridge: m.trim }));
-    p.push(ttower(-0.8, -0.7, 0, 0.26, 32 + t * 6, m.stoneW, { battle: true, win: true }));
-    p.push(shieldOnWall('y', -0.55, 0.075, 15, m.accent), shieldOnWall('y', -0.25, 0.075, 15, '#3f6fc1'), shieldOnWall('y', 0.05, 0.075, 15, m.accent));
-    p.push(sign('y', 0.45, 0.075, 16, 'swords'));
-    p.push(dummy(0.35, 0.55), dummy(0.75, 0.35), rack(-0.45, 0.75, 'x'), barrel(0.85, 0.85));
     return { prims: p, flags: [[-0.8, -0.7, 38 + t * 6]], actors: [{ x: 0.25, y: 0.75, act: 'train', dir: 1 }, { x: 0.62, y: 0.55, act: 'train', dir: -1 }] };
   };
   GEO.archeryrange = function (t, m) {
@@ -740,6 +739,9 @@
     return { prims: p, smoke: [[-0.75, -0.75, 30]], actors: [{ x: 0.15, y: 0.45, act: 'hammer' }] };
   };
   GEO.academy = function (t, m) {
+    if (window.AcademyArt && window.AcademyArt.build) {
+      return window.AcademyArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     const wall = t === 0 ? m.plaster : '#e9e2d2';
     p.push(tbox(0, 0, 0, 1.9, 1.9, 4, '#b8b0a0', { tex: 'stone' }));
@@ -760,6 +762,9 @@
     return { prims: p, flags: [[0, -0.1, 58 + t * 4]], actors: [{ x: 0.75, y: 1.0, act: 'idle', robe: '#3f51b5' }] };
   };
   GEO.hospital = function (t, m) {
+    if (window.HospitalArt && window.HospitalArt.build) {
+      return window.HospitalArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(tbox(-0.2, -0.3, 0, 1.4, 1.0, 18 + t * 3, t === 0 ? '#ede3cc' : '#f4efe4', { tex: t === 0 ? 'timber' : 'marble', win: { n: 3, nx: 2, shutter: '#4f8a5a', hh: 7 }, door: { pos: 0.7, ww: 0.11 } }));
     p.push(tgable(-0.2, -0.3, 18 + t * 3, 1.4, 1.0, 12, '#5f8f4e', 'x', { tex: 'tile', ridge: '#e8e0c8' }));
@@ -893,6 +898,9 @@
     return { prims: p, actors: [{ x: 0.2, y: 0.4, act: 'carry' }] };
   };
   GEO.scoutcamp = function (t, m) {
+    if (window.ScoutcampArt && window.ScoutcampArt.build) {
+      return window.ScoutcampArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(ground(0, 0, 1.8, 1.8, '#9aa86a'));
     p.push(tent(-0.45, -0.3, 1.35, '#d9c9a3', m.accent), tent(0.35, -0.55, 1.0, '#cdb88c', '#7a5530'), tent(-0.55, 0.45, 0.9, '#cdb88c', m.accent));
@@ -1049,16 +1057,13 @@
     return { prims: p, actors: [{ x: 0.2, y: 0.95, act: 'idle', robe: '#ecf0f1' }, { x: 0.45, y: 0.9, act: 'idle', robe: '#c39bd3', dir: -1 }] };
   };
   GEO.watchtower = function (t, m) {
+    if (window.WatchtowerArt && window.WatchtowerArt.build) {
+      return window.WatchtowerArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(tbox(0, 0, 0, 0.8, 0.8, 5, '#9d968a', { tex: 'stone' }));
     p.push(ttower(0, 0, 5, 0.32, 46 + t * 8, m.stoneW, { win: true }));
-    p.push(custom(0, 0, 51, function (ctx) {
-      tbox(0, 0, 51 + t * 8, 0.75, 0.75, 8, '#8a5a2e', { tex: 'plank' }).draw(ctx);
-      ctx.strokeStyle = '#5d4027'; ctx.lineWidth = 1.2;
-      [[-0.37, -0.37], [0.37, -0.37], [-0.37, 0.37], [0.37, 0.37]].forEach((c) => seg(ctx, [[[c[0], c[1], 59 + t * 8], [c[0], c[1], 66 + t * 8]]]));
-    }));
     p.push(tpyramid(0, 0, 66 + t * 8, 0.85, 0.85, 14, t === 0 ? '#7a5a3a' : m.roofC));
-    p.push(lamp(0.45, 0.45));
     return { prims: p, flags: [[0, 0, 80 + t * 8]], fire: [[0.25, 0.25, 60 + t * 8]], actors: [] };
   };
 
@@ -1078,10 +1083,10 @@
     const ctx = c.getContext('2d');
     ctx.scale(DPR, DPR); ctx.translate(ox, oy);
     ctx.fillStyle = 'rgba(0,0,0,0.13)';
-    const sh = type === 'cityhall' || type === 'castle' ? 1 : 0.75;
+    const sh = type === 'cityhall' || type === 'castle' ? 1 : type === 'watchtower' ? 0.46 : 0.75;
     ctx.beginPath(); ctx.ellipse(6, 6, 72 * sh, 31 * sh, 0, 0, 7); ctx.fill();
     T.renderPrims(ctx, g.prims);
-    const spr = cropSprite({ canvas: c, ox: ox, oy: oy, w: W, h: H, flags: g.flags || [], smoke: g.smoke || [], mill: g.mill || [], sawmills: g.sawmills || [], taverns: g.taverns || [], glow: g.glow || [], fire: g.fire || [], actors: g.actors || [] });
+    const spr = cropSprite({ canvas: c, ox: ox, oy: oy, w: W, h: H, flags: g.flags || [], smoke: g.smoke || [], mill: g.mill || [], sawmills: g.sawmills || [], taverns: g.taverns || [], watchtowers: g.watchtowers || [], barracks: g.barracks || [], scoutcamps: g.scoutcamps || [], hospitals: g.hospitals || [], academies: g.academies || [], glow: g.glow || [], fire: g.fire || [], actors: g.actors || [] });
     cache.set(key, spr);
     return spr;
   }
@@ -1115,6 +1120,31 @@
     if (spr.taverns && spr.taverns.length && window.TavernArt && window.TavernArt.drawAnim) {
       spr.taverns.forEach((tv) => {
         window.TavernArt.drawAnim(ctx, tv, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.watchtowers && spr.watchtowers.length && window.WatchtowerArt && window.WatchtowerArt.drawAnim) {
+      spr.watchtowers.forEach((wt) => {
+        window.WatchtowerArt.drawAnim(ctx, wt, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.barracks && spr.barracks.length && window.BarracksArt && window.BarracksArt.drawAnim) {
+      spr.barracks.forEach((br) => {
+        window.BarracksArt.drawAnim(ctx, br, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.scoutcamps && spr.scoutcamps.length && window.ScoutcampArt && window.ScoutcampArt.drawAnim) {
+      spr.scoutcamps.forEach((scmp) => {
+        window.ScoutcampArt.drawAnim(ctx, scmp, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.hospitals && spr.hospitals.length && window.HospitalArt && window.HospitalArt.drawAnim) {
+      spr.hospitals.forEach((hp) => {
+        window.HospitalArt.drawAnim(ctx, hp, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.academies && spr.academies.length && window.AcademyArt && window.AcademyArt.drawAnim) {
+      spr.academies.forEach((ac) => {
+        window.AcademyArt.drawAnim(ctx, ac, bx, by, sc, t, P, env);
       });
     }
     spr.mill.forEach((mm) => {
@@ -1161,10 +1191,10 @@
     return T.makeIcon('bld' + type + civColor, 96, function (ctx, s) {
       const spr = buildingSprite(type, 5, civColor);
       ctx.fillStyle = '#3b2f22'; T.roundRect(ctx, 0, 0, s, s, 10); ctx.fill();
-      const sc = type === 'tavern' ? 0.45 : type === 'lumbermill' ? 0.56 : 0.62;
-      const oy = type === 'tavern' ? s * 0.77 : type === 'lumbermill' ? s * 0.74 : s * 0.78;
+      const sc = type === 'academy' ? 0.54 : type === 'hospital' ? 0.54 : type === 'scoutcamp' ? 0.49 : type === 'barracks' ? 0.44 : type === 'watchtower' ? 0.49 : type === 'tavern' ? 0.45 : type === 'lumbermill' ? 0.56 : 0.62;
+      const oy = type === 'academy' ? s * 0.81 : type === 'hospital' ? s * 0.80 : type === 'scoutcamp' ? s * 0.78 : type === 'barracks' ? s * 0.78 : type === 'watchtower' ? s * 0.87 : type === 'tavern' ? s * 0.77 : type === 'lumbermill' ? s * 0.74 : s * 0.78;
       ctx.drawImage(spr.canvas, s / 2 - spr.ox * sc, oy - spr.oy * sc, spr.w * sc, spr.h * sc);
-      if ((spr.sawmills && spr.sawmills.length) || (spr.taverns && spr.taverns.length) || (spr.mill && spr.mill.length)) {
+      if ((spr.sawmills && spr.sawmills.length) || (spr.taverns && spr.taverns.length) || (spr.watchtowers && spr.watchtowers.length) || (spr.barracks && spr.barracks.length) || (spr.scoutcamps && spr.scoutcamps.length) || (spr.hospitals && spr.hospitals.length) || (spr.academies && spr.academies.length) || (spr.mill && spr.mill.length)) {
         ctx.save();
         ctx.translate(s / 2, oy);
         drawAnimated(ctx, spr, 0, 0, sc, 0.35);

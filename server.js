@@ -101,6 +101,14 @@ function saveWorld() {
     const n = store.saveWorld(world);
     if (n > 200) console.log('[бд] сохранено записей: ' + n + ' за ' + (Date.now() - t) + ' мс');
   } catch (e) {
+    if (Store.isCorruptionError && Store.isCorruptionError(e)) {
+      try {
+        store.repair(world);
+        return;
+      } catch (e2) {
+        console.error('[бд] не удалось восстановить базу', e2);
+      }
+    }
     console.error('[бд] ошибка сохранения', e);
   }
 }

@@ -21,6 +21,8 @@
  */
 'use strict';
 
+const fs = require('fs');
+
 // тихо пропускаем предупреждение «SQLite is an experimental feature»
 const origEmit = process.emitWarning;
 process.emitWarning = function (w) {
@@ -34,6 +36,7 @@ function openDriver(file) {
     const db = new DatabaseSync(file);
     return { kind: 'node:sqlite', db: db };
   } catch (e) {
+    if (e && e.code !== 'ERR_UNKNOWN_BUILTIN_MODULE' && e.code !== 'MODULE_NOT_FOUND') throw e;
     try {
       const Better = require('better-sqlite3');
       return { kind: 'better-sqlite3', db: new Better(file) };
@@ -46,9 +49,64 @@ function openDriver(file) {
   }
 }
 
+function isCorruptionError(err) {
+  if (!err) return false;
+  const msg = String(err.message || err).toLowerCase();
+  return msg.indexOf('malformed') >= 0 ||
+    msg.indexOf('not a database') >= 0 ||
+    msg.indexOf('corrupt') >= 0 ||
+    msg.indexOf('sqlite_corrupt') >= 0 ||
+    msg.indexOf('sqlite_notadb') >= 0;
+}
+
+function isMemoryFile(file) {
+  return !file || file === ':memory:';
+}
+
+function safeUnlink(p) {
+  try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (e) { /* */ }
+}
+
+function removeSidecars(file) {
+  if (isMemoryFile(file)) return;
+  safeUnlink(file + '-wal');
+  safeUnlink(file + '-shm');
+  safeUnlink(file + '-journal');
+}
+
+function checkIntegrity(db) {
+  try {
+    const rows = db.prepare('PRAGMA integrity_check').all();
+    return rows.length === 1 && rows[0] && String(rows[0].integrity_check).toLowerCase() === 'ok';
+  } catch (e) {
+    return false;
+  }
+}
+
+function safeReadTable(db, table) {
+  try {
+    return db.prepare('SELECT * FROM ' + table).all();
+  } catch (e) {
+    // Построчное спасение данных, если повреждена часть страниц таблицы
+    const out = [];
+    try {
+      const ids = db.prepare('SELECT rowid FROM ' + table).all();
+      const getOne = db.prepare('SELECT * FROM ' + table + ' WHERE rowid = ?');
+      for (const r of ids) {
+        try {
+          const row = getOne.get(r.rowid);
+          if (row) out.push(row);
+        } catch (e2) { /* пропускаем битую строку */ }
+      }
+    } catch (e3) { /* таблица не читается или отсутствует */ }
+    return out;
+  }
+}
+
 const SCHEMA = `
-PRAGMA journal_mode = WAL;
-PRAGMA synchronous = NORMAL;
+PRAGMA busy_timeout = 5000;
+PRAGMA journal_mode = DELETE;
+PRAGMA synchronous = FULL;
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
@@ -159,20 +217,194 @@ CREATE TABLE IF NOT EXISTS admin_log (
 );
 `;
 
+function extractSnapshot(db) {
+  return {
+    meta: safeReadTable(db, 'meta'),
+    accounts: safeReadTable(db, 'accounts'),
+    sessions: safeReadTable(db, 'sessions'),
+    players: safeReadTable(db, 'players'),
+    alliances: safeReadTable(db, 'alliances'),
+    map_objects: safeReadTable(db, 'map_objects'),
+    marches: safeReadTable(db, 'marches'),
+    rallies: safeReadTable(db, 'rallies'),
+    market_orders: safeReadTable(db, 'market_orders'),
+    auction_lots: safeReadTable(db, 'auction_lots'),
+    chat: safeReadTable(db, 'chat'),
+    admin_log: safeReadTable(db, 'admin_log')
+  };
+}
+
+function writeSnapshot(db, snap) {
+  db.exec('BEGIN');
+  try {
+    const insMeta = db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)');
+    for (const r of snap.meta) {
+      if (r && r.key != null && r.value != null) insMeta.run(String(r.key), String(r.value));
+    }
+    const validAccIds = new Set();
+    const insAcc = db.prepare('INSERT OR IGNORE INTO accounts (id, name, name_key, pass_hash, salt, player_id, created_at, last_login, last_ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const r of snap.accounts) {
+      if (!r || r.id == null || !r.name || !r.pass_hash || !r.salt || !r.player_id) continue;
+      const nk = r.name_key ? String(r.name_key) : String(r.name).toLowerCase();
+      insAcc.run(r.id, String(r.name), nk, String(r.pass_hash), String(r.salt), String(r.player_id), Number(r.created_at) || Date.now(), r.last_login || null, r.last_ip || null);
+      validAccIds.add(r.id);
+    }
+    const insSes = db.prepare('INSERT OR IGNORE INTO sessions (token_hash, account_id, created_at, expires_at, ip) VALUES (?, ?, ?, ?, ?)');
+    for (const r of snap.sessions) {
+      if (!r || !r.token_hash || !validAccIds.has(r.account_id)) continue;
+      insSes.run(String(r.token_hash), r.account_id, Number(r.created_at) || Date.now(), Number(r.expires_at) || 0, r.ip || null);
+    }
+    const insPl = db.prepare('INSERT OR IGNORE INTO players (id, name, is_bot, civ, alliance_id, city_hall, power, kill_points, x, y, last_seen, updated_at, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const r of snap.players) {
+      if (!r || !r.id || !r.data) continue;
+      insPl.run(String(r.id), String(r.name || ''), r.is_bot ? 1 : 0, r.civ || null, r.alliance_id || null, r.city_hall || 1, r.power || 0, r.kill_points || 0, r.x || 0, r.y || 0, r.last_seen || null, r.updated_at || null, String(r.data));
+    }
+    const insAl = db.prepare('INSERT OR IGNORE INTO alliances (id, name, tag, leader_id, members, updated_at, data) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    for (const r of snap.alliances) {
+      if (!r || !r.id || !r.data) continue;
+      insAl.run(String(r.id), r.name || null, r.tag || null, r.leader_id || null, r.members || 0, r.updated_at || null, String(r.data));
+    }
+    const insOb = db.prepare('INSERT OR IGNORE INTO map_objects (id, kind, x, y, lvl, data) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const r of snap.map_objects) {
+      if (!r || !r.id || !r.data) continue;
+      insOb.run(String(r.id), r.kind || null, r.x || 0, r.y || 0, r.lvl || 0, String(r.data));
+    }
+    const insMa = db.prepare('INSERT OR IGNORE INTO marches (id, player_id, data) VALUES (?, ?, ?)');
+    for (const r of snap.marches) {
+      if (!r || !r.id || !r.data) continue;
+      insMa.run(String(r.id), r.player_id || null, String(r.data));
+    }
+    const insRa = db.prepare('INSERT OR IGNORE INTO rallies (id, data) VALUES (?, ?)');
+    for (const r of snap.rallies) {
+      if (!r || !r.id || !r.data) continue;
+      insRa.run(String(r.id), String(r.data));
+    }
+    const insMo = db.prepare('INSERT OR IGNORE INTO market_orders (id, player_id, is_bot, side, res, price, amount, created, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const r of snap.market_orders) {
+      if (!r || !r.id || !r.data) continue;
+      insMo.run(String(r.id), r.player_id || null, r.is_bot ? 1 : 0, r.side || null, r.res || null, r.price || 0, r.amount || 0, r.created || 0, String(r.data));
+    }
+    const insLot = db.prepare('INSERT OR IGNORE INTO auction_lots (id, seller_id, is_bot, kind, item, qty, bid, bidder_id, ends_at, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const r of snap.auction_lots) {
+      if (!r || !r.id || !r.data) continue;
+      insLot.run(String(r.id), r.seller_id || null, r.is_bot ? 1 : 0, r.kind || null, r.item || null, r.qty || 0, r.bid || 0, r.bidder_id || null, r.ends_at || 0, String(r.data));
+    }
+    const insChat = db.prepare('INSERT OR IGNORE INTO chat (id, channel, alliance_id, player_id, name, text, t) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    for (const r of snap.chat) {
+      if (!r || !r.channel) continue;
+      insChat.run(r.id != null ? r.id : null, String(r.channel), r.alliance_id || null, r.player_id || null, r.name || '', String(r.text || ''), r.t || 0);
+    }
+    const insLog = db.prepare('INSERT OR IGNORE INTO admin_log (id, t, ip, action, target, details) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const r of snap.admin_log) {
+      if (!r || !r.action) continue;
+      insLog.run(r.id != null ? r.id : null, Number(r.t) || 0, r.ip || null, String(r.action), r.target != null ? String(r.target) : null, r.details != null ? String(r.details) : null);
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch (e2) { /* */ }
+    throw e;
+  }
+}
+
+function recoverDatabaseFile(file, existingDb) {
+  if (isMemoryFile(file)) return { recovered: false, backup: null, counts: {} };
+  let snap = { meta: [], accounts: [], sessions: [], players: [], alliances: [], map_objects: [], marches: [], rallies: [], market_orders: [], auction_lots: [], chat: [], admin_log: [] };
+  let srcDb = existingDb || null;
+  let openedHere = false;
+  try {
+    if (!srcDb && fs.existsSync(file)) {
+      srcDb = openDriver(file).db;
+      openedHere = true;
+    }
+    if (srcDb) snap = extractSnapshot(srcDb);
+  } catch (e) { /* файл полностью нечитаем — создадим чистую БД */ }
+  try { if (srcDb) srcDb.close(); } catch (e) { /* */ }
+  if (openedHere) srcDb = null;
+
+  const backup = file + '.corrupt-' + Date.now();
+  try {
+    if (fs.existsSync(file)) fs.renameSync(file, backup);
+  } catch (e) {
+    safeUnlink(file);
+  }
+  removeSidecars(file);
+
+  const tmpFile = file + '.rebuilt-' + process.pid;
+  safeUnlink(tmpFile);
+  removeSidecars(tmpFile);
+
+  const fresh = openDriver(tmpFile);
+  try {
+    fresh.db.exec(SCHEMA);
+    writeSnapshot(fresh.db, snap);
+    if (!checkIntegrity(fresh.db)) throw new Error('Rebuilt database failed integrity_check');
+  } finally {
+    try { fresh.db.close(); } catch (e) { /* */ }
+  }
+  removeSidecars(tmpFile);
+  fs.renameSync(tmpFile, file);
+
+  const counts = {
+    accounts: snap.accounts.length,
+    players: snap.players.length,
+    alliances: snap.alliances.length,
+    map_objects: snap.map_objects.length
+  };
+  return { recovered: true, backup: backup, counts: counts };
+}
+
 class Store {
   constructor(file) {
-    const d = openDriver(file);
+    this.file = file;
+    this.recovered = false;
+    this.cache = new Map(); // таблица:id → последний записанный JSON
+    this._init();
+  }
+
+  _init() {
+    let d;
+    let needsRecovery = false;
+    try {
+      d = openDriver(this.file);
+      if (!isMemoryFile(this.file) && !checkIntegrity(d.db)) {
+        needsRecovery = true;
+      } else {
+        d.db.exec(SCHEMA);
+      }
+    } catch (e) {
+      if (!isMemoryFile(this.file) && isCorruptionError(e)) {
+        needsRecovery = true;
+      } else {
+        try { if (d && d.db) d.db.close(); } catch (e2) { /* */ }
+        throw e;
+      }
+    }
+
+    if (needsRecovery) {
+      const info = recoverDatabaseFile(this.file, d ? d.db : null);
+      this.recovered = true;
+      console.warn('[бд] обнаружено повреждение базы, выполнено автоматическое восстановление (аккаунтов: ' +
+        info.counts.accounts + ', правителей: ' + info.counts.players + ', резервная копия: ' + info.backup + ')');
+      d = openDriver(this.file);
+      d.db.exec(SCHEMA);
+    }
+
     this.kind = d.kind;
     this.db = d.db;
-    this.db.exec(SCHEMA);
+    this._migrateAndPrepare();
+  }
+
+  _migrateAndPrepare() {
     // SQLite NOCASE не понимает кириллицу, поэтому ищем по name_key = имя в нижнем регистре
     const cols = this.db.prepare('PRAGMA table_info(accounts)').all().map((c) => c.name);
     if (cols.indexOf('name_key') < 0) {
       this.db.exec('ALTER TABLE accounts ADD COLUMN name_key TEXT');
-      for (const r of this.db.prepare('SELECT id, name FROM accounts').all()) this.db.prepare('UPDATE accounts SET name_key = ? WHERE id = ?').run(String(r.name).toLowerCase(), r.id);
+      for (const r of this.db.prepare('SELECT id, name FROM accounts').all()) {
+        this.db.prepare('UPDATE accounts SET name_key = ? WHERE id = ?').run(String(r.name).toLowerCase(), r.id);
+      }
       this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS accounts_name_key ON accounts(name_key)');
     }
-    this.cache = new Map(); // таблица:id → последний записанный JSON
+    this.cache.clear();
     const q = (sql) => this.db.prepare(sql);
     this.st = {
       getMeta: q('SELECT value FROM meta WHERE key = ?'),
@@ -228,6 +460,25 @@ class Store {
       chatLast: q("SELECT * FROM (SELECT * FROM chat WHERE channel = 'world' ORDER BY id DESC LIMIT 100) ORDER BY id ASC")
     };
   }
+
+  repair(liveWorld) {
+    if (isMemoryFile(this.file)) return false;
+    const info = recoverDatabaseFile(this.file, this.db);
+    this.recovered = true;
+    const d = openDriver(this.file);
+    d.db.exec(SCHEMA);
+    this.kind = d.kind;
+    this.db = d.db;
+    this._migrateAndPrepare();
+    if (liveWorld) this.saveWorld(liveWorld);
+    console.warn('[бд] база пересобрана на лету (аккаунтов: ' + info.counts.accounts + ', правителей: ' + info.counts.players + ')');
+    return true;
+  }
+
+  checkIntegrity() {
+    return checkIntegrity(this.db);
+  }
+
   tx(fn) {
     this.db.exec('BEGIN');
     try { const r = fn(); this.db.exec('COMMIT'); return r; } catch (e) { try { this.db.exec('ROLLBACK'); } catch (e2) { /* */ } throw e; }
@@ -365,4 +616,6 @@ class Store {
   close() { try { this.db.close(); } catch (e) { /* */ } }
 }
 
-module.exports = { Store: Store };
+Store.isCorruptionError = isCorruptionError;
+
+module.exports = { Store: Store, isCorruptionError: isCorruptionError };

@@ -586,6 +586,51 @@
         o.s = 1.02;
       }
     }
+    if (a.barracksUnit) {
+      o.carry = null;
+      o.hat = null;
+      o.robe = false;
+      o.mail = false;
+      o.overalls = null;
+      o.shield = null;
+      if (a.barracksUnit === 'sergeant') {
+        o.tunic = '#8c96a2';
+        o.mail = true;
+        o.pants = '#4a4e54';
+        o.belt = '#7a2620';
+        o.hair = '#b2481e';
+        o.beard = true;
+        o.skin = '#f0c49d';
+        o.s = 1.12;
+      } else if (a.barracksUnit === 'recruit') {
+        o.tunic = '#5a6e82';
+        o.pants = '#44484d';
+        o.belt = '#4a3220';
+        o.hat = 'helmet';
+        o.hatCol = '#9aa4b0';
+        o.carry = 'log';
+        o.beard = false;
+        o.s = 1.0;
+      } else if (a.barracksUnit === 'spearguard') {
+        o.tunic = '#68798a';
+        o.mail = true;
+        o.pants = '#44484d';
+        o.belt = '#4a3220';
+        o.hat = 'helmet';
+        o.hatCol = '#a3adb8';
+        o.beard = false;
+        o.s = 1.02;
+      } else if (a.barracksUnit === 'patrol') {
+        o.tunic = '#6c7a86';
+        o.pants = '#4a3c2c';
+        o.belt = '#4a3220';
+        o.hat = 'helmet';
+        o.hatCol = '#9aa4b0';
+        o.carry = 'pack';
+        o.beard = false;
+        o.s = 1.02;
+      }
+    }
     lookCache.set(k, o);
     return o;
   }
@@ -712,6 +757,36 @@
         p.lean = speaking ? 0.06 : -0.02;
         p.mouth = speaking && Math.sin(t * 14 + ph0) > 0;
         person(ctx, sx, sy, o, p);
+        break;
+      }
+      case 'barrackDrill': {
+        // Сержант с мечом проводит боевую разминку и командует строем
+        const c = (t * 0.65 + ph0) % 2;
+        const slash = c < 0.45 ? Math.sin((c / 0.45) * Math.PI) : 0;
+        p.tool = 'sword';
+        p.armF = 1.35 + slash * 1.15;
+        p.armB = 0.45 + Math.sin(t * 3.0 + ph0) * 0.25;
+        p.lean = slash * 0.12;
+        p.mouth = c > 0.9 && c < 1.5 && Math.sin(t * 14) > 0;
+        person(ctx, sx, sy, o, p);
+        if (slash > 0.92 && env && env.spark) {
+          env.spark(sx + fx * 8 * sc, sy - 10 * sc, '#ffffff', 1);
+        }
+        break;
+      }
+      case 'barrackMarch': {
+        // Солдат с рюкзаком и копьём марширует взад-вперёд вдоль казармы
+        const c = (t * 0.26 + ph0) % 2;
+        const k = c < 1 ? c : 2 - c;
+        const dirY = c < 1 ? 1 : -1;
+        const dy = (k - 0.5) * 0.45 * sc;
+        const s = env && env.P ? env.P(0, dy, 0) : [0, 0];
+        p.fx = dirY > 0 ? -1 : 1;
+        p.back = dirY < 0;
+        p.ph = t * 6.8 + ph0;
+        p.tool = 'spear';
+        p.armF = 0.65;
+        person(ctx, sx + s[0], sy + s[1], o, p);
         break;
       }
       default: { // idle — болтает, жестикулирует

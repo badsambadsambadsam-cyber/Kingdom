@@ -21,7 +21,7 @@
     goldmine: [[14, 24.2], [17.6, 24.2], [14, 27.6], [17.6, 27.6]]
   };
   const SIZE = { cityhall: 3.2, castle: 2.8, monument: 1.4, courier: 1.3, shop: 1.4, buildershut: 1.2, watchtower: 1.2, blacksmith: 1.6, scoutcamp: 1.8 };
-  const HEIGHT = { cityhall: 140, castle: 85, watchtower: 105, academy: 85, monument: 85, alliancecenter: 75, lumbermill: 68, tavern: 86 };
+  const HEIGHT = { cityhall: 140, castle: 85, watchtower: 136, academy: 134, monument: 85, alliancecenter: 75, lumbermill: 68, tavern: 86, barracks: 92, scoutcamp: 88, hospital: 94 };
   function sizeOf(t) { return SIZE[t] || 2; }
   function slotPos(t, n) { const s = SLOTS[t]; if (!s) return null; return Array.isArray(s[0]) ? s[(n || 1) - 1] : s; }
 
