@@ -63,6 +63,16 @@ function isMemoryFile(file) {
   return !file || file === ':memory:';
 }
 
+function safeJsonParse(raw, label) {
+  if (typeof raw !== 'string') return null;
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    console.warn('[бд] пропущена повреждённая JSON-запись (' + (label || 'unknown') + '): ' + e.message);
+    return null;
+  }
+}
+
 function safeUnlink(p) {
   try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (e) { /* */ }
 }
@@ -239,7 +249,11 @@ function writeSnapshot(db, snap) {
   try {
     const insMeta = db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)');
     for (const r of snap.meta) {
-      if (r && r.key != null && r.value != null) insMeta.run(String(r.key), String(r.value));
+      if (r && r.key != null && r.value != null) {
+        const key = String(r.key), val = String(r.value);
+        if ((key === 'world' || key === 'market') && !safeJsonParse(val, 'recovery:meta:' + key)) continue;
+        insMeta.run(key, val);
+      }
     }
     const validAccIds = new Set();
     const insAcc = db.prepare('INSERT OR IGNORE INTO accounts (id, name, name_key, pass_hash, salt, player_id, created_at, last_login, last_ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
@@ -256,37 +270,37 @@ function writeSnapshot(db, snap) {
     }
     const insPl = db.prepare('INSERT OR IGNORE INTO players (id, name, is_bot, civ, alliance_id, city_hall, power, kill_points, x, y, last_seen, updated_at, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     for (const r of snap.players) {
-      if (!r || !r.id || !r.data) continue;
+      if (!r || !r.id || !r.data || !safeJsonParse(String(r.data), 'recovery:players:' + r.id)) continue;
       insPl.run(String(r.id), String(r.name || ''), r.is_bot ? 1 : 0, r.civ || null, r.alliance_id || null, r.city_hall || 1, r.power || 0, r.kill_points || 0, r.x || 0, r.y || 0, r.last_seen || null, r.updated_at || null, String(r.data));
     }
     const insAl = db.prepare('INSERT OR IGNORE INTO alliances (id, name, tag, leader_id, members, updated_at, data) VALUES (?, ?, ?, ?, ?, ?, ?)');
     for (const r of snap.alliances) {
-      if (!r || !r.id || !r.data) continue;
+      if (!r || !r.id || !r.data || !safeJsonParse(String(r.data), 'recovery:alliances:' + r.id)) continue;
       insAl.run(String(r.id), r.name || null, r.tag || null, r.leader_id || null, r.members || 0, r.updated_at || null, String(r.data));
     }
     const insOb = db.prepare('INSERT OR IGNORE INTO map_objects (id, kind, x, y, lvl, data) VALUES (?, ?, ?, ?, ?, ?)');
     for (const r of snap.map_objects) {
-      if (!r || !r.id || !r.data) continue;
+      if (!r || !r.id || !r.data || !safeJsonParse(String(r.data), 'recovery:map_objects:' + r.id)) continue;
       insOb.run(String(r.id), r.kind || null, r.x || 0, r.y || 0, r.lvl || 0, String(r.data));
     }
     const insMa = db.prepare('INSERT OR IGNORE INTO marches (id, player_id, data) VALUES (?, ?, ?)');
     for (const r of snap.marches) {
-      if (!r || !r.id || !r.data) continue;
+      if (!r || !r.id || !r.data || !safeJsonParse(String(r.data), 'recovery:marches:' + r.id)) continue;
       insMa.run(String(r.id), r.player_id || null, String(r.data));
     }
     const insRa = db.prepare('INSERT OR IGNORE INTO rallies (id, data) VALUES (?, ?)');
     for (const r of snap.rallies) {
-      if (!r || !r.id || !r.data) continue;
+      if (!r || !r.id || !r.data || !safeJsonParse(String(r.data), 'recovery:rallies:' + r.id)) continue;
       insRa.run(String(r.id), String(r.data));
     }
     const insMo = db.prepare('INSERT OR IGNORE INTO market_orders (id, player_id, is_bot, side, res, price, amount, created, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
     for (const r of snap.market_orders) {
-      if (!r || !r.id || !r.data) continue;
+      if (!r || !r.id || !r.data || !safeJsonParse(String(r.data), 'recovery:market_orders:' + r.id)) continue;
       insMo.run(String(r.id), r.player_id || null, r.is_bot ? 1 : 0, r.side || null, r.res || null, r.price || 0, r.amount || 0, r.created || 0, String(r.data));
     }
     const insLot = db.prepare('INSERT OR IGNORE INTO auction_lots (id, seller_id, is_bot, kind, item, qty, bid, bidder_id, ends_at, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     for (const r of snap.auction_lots) {
-      if (!r || !r.id || !r.data) continue;
+      if (!r || !r.id || !r.data || !safeJsonParse(String(r.data), 'recovery:auction_lots:' + r.id)) continue;
       insLot.run(String(r.id), r.seller_id || null, r.is_bot ? 1 : 0, r.kind || null, r.item || null, r.qty || 0, r.bid || 0, r.bidder_id || null, r.ends_at || 0, String(r.data));
     }
     const insChat = db.prepare('INSERT OR IGNORE INTO chat (id, channel, alliance_id, player_id, name, text, t) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -493,11 +507,14 @@ class Store {
   loadWorld() {
     const metaJson = this.meta('world');
     if (!metaJson) return null;
-    const w = JSON.parse(metaJson);
+    const w = safeJsonParse(metaJson, 'meta:world');
+    if (!w || typeof w !== 'object') return null;
+    this.cache.set('meta:world', metaJson);
     w.players = {}; w.alliances = {}; w.objs = {}; w.marches = {}; w.rallies = {};
     const fill = (rows, target, table) => {
       for (const r of rows) {
-        const o = JSON.parse(r.data);
+        const o = safeJsonParse(r.data, table);
+        if (!o || !o.id) continue;
         target[o.id] = o;
         this.cache.set(table + ':' + o.id, r.data);
       }
@@ -508,11 +525,21 @@ class Store {
     fill(this.st.maAll.all(), w.marches, 'marches');
     fill(this.st.raAll.all(), w.rallies, 'rallies');
     const mm = this.meta('market');
-    w.market = mm ? JSON.parse(mm) : { seq: 1, price: {}, hist: {}, trades: [] };
+    const parsedMarket = mm ? safeJsonParse(mm, 'meta:market') : null;
+    if (parsedMarket && typeof parsedMarket === 'object') {
+      w.market = parsedMarket;
+      this.cache.set('meta:market', mm);
+    } else {
+      w.market = { seq: 1, price: {}, hist: {}, trades: [] };
+      if (mm) {
+        const cleanMarket = JSON.stringify(w.market);
+        this.meta('market', cleanMarket);
+        this.cache.set('meta:market', cleanMarket);
+      }
+    }
     w.market.orders = {}; w.market.lots = {};
     fill(this.st.moAll.all(), w.market.orders, 'market_orders');
     fill(this.st.alAllLot.all(), w.market.lots, 'auction_lots');
-    if (mm) this.cache.set('meta:market', mm);
     w.chat = this.st.chatLast.all().map((r) => ({ t: r.t, pid: r.player_id, name: r.name, text: r.text, tag: '', civ: w.players[r.player_id] ? w.players[r.player_id].civ : 'rome' }));
     return w;
   }
@@ -529,8 +556,13 @@ class Store {
       this.cache.set(key, json);
       written++;
     };
+    const worldMeta = JSON.stringify({ v: w.v, seed: w.seed, size: w.size, mode: w.mode, created: w.created, nextId: w.nextId, lastSpawn: w.lastSpawn, lastBotThink: w.lastBotThink, cfg: w.cfg || null });
     this.tx(() => {
-      this.meta('world', JSON.stringify({ v: w.v, seed: w.seed, size: w.size, mode: w.mode, created: w.created, nextId: w.nextId, lastSpawn: w.lastSpawn, lastBotThink: w.lastBotThink, cfg: w.cfg || null }));
+      if (this.cache.get('meta:world') !== worldMeta) {
+        this.meta('world', worldMeta);
+        this.cache.set('meta:world', worldMeta);
+        written++;
+      }
       for (const id in w.players) {
         const p = w.players[id];
         const json = JSON.stringify(p);

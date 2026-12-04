@@ -125,3 +125,31 @@ test('Store recovers data from a database with corrupted index pages', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Store.loadWorld survives corrupted JSON in meta.market and table rows without losing valid players', () => {
+  const dir = makeTempDir();
+  const dbFile = path.join(dir, 'corrupt-json.db');
+  try {
+    const store = new Store(dbFile);
+    store.saveWorld(makeSampleWorld());
+    // Inject truncated/NUL-corrupted JSON into meta.market and a corrupt map_objects row
+    store.meta('market', '{"seq":142,"trades":[{"s":"broken\u0000\u0000');
+    store.db.prepare('INSERT INTO map_objects (id, kind, x, y, lvl, data) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('bad_obj', 'barb', 5, 5, 1, '{"id":"bad_obj", corrupt\u0000');
+    store.close();
+
+    const store2 = new Store(dbFile);
+    const loaded = store2.loadWorld();
+    assert.ok(loaded);
+    assert.equal(loaded.players.p1.name, 'Caesar');
+    assert.equal(loaded.objs.o1.lvl, 2);
+    assert.equal(loaded.objs.bad_obj, undefined);
+    assert.deepEqual(loaded.market.trades, []);
+    // meta.market should have been repaired on disk
+    assert.doesNotThrow(() => JSON.parse(store2.meta('market')));
+    store2.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+

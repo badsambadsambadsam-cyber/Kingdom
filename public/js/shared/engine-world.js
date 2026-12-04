@@ -429,7 +429,8 @@
       const spd = 300 * (1 + ((bon.scoutSpeed || 0) + E.lvl(p, 'scoutcamp') * 2) / 100) * E.spd(w, 'march');
       const m = { id: 'm' + (w.nextId++), pid: p.id, name: p.name, kind: 'scout', troops: {}, cmd: null, cmd2: null, x0: p.x, y0: p.y, x1: tx, y1: ty, target: target, t0: now, t1: now + travelMs(dist, spd), st: 'go', load: {}, spd: spd };
       w.marches[m.id] = m;
-      if (target.indexOf('p:') === 0) { const t = w.players[target.slice(2)]; E.toast(w, t.id, 'Ваш город разведывает ' + p.name + '!', 'bad'); }
+      if (target.indexOf('p:') === 0) { const t = w.players[target.slice(2)]; E.toast(w, t.id, 'Ваш город разведывает ' + p.name + '!', 'bad'); if (t && !t.bot) E.markDirty(w, 'march_scout'); }
+      if (!p.bot) E.markDirty(w, 'march_send');
       return { data: { id: m.id } };
     }
 
@@ -465,7 +466,9 @@
     if (target.indexOf('p:') === 0) {
       const t = w.players[target.slice(2)];
       E.toast(w, t.id, '⚔ ' + p.name + ' атакует ваш город! Прибытие через ' + E.fmtTime((m.t1 - now) / 1000), 'bad');
+      if (t && !t.bot) E.markDirty(w, 'march_attack');
     }
+    if (!p.bot) E.markDirty(w, kind === 'attack' ? 'march_attack' : 'march_send');
     return { data: { id: m.id } };
   };
   E.CMDS.recall = function (w, p, a, now) {
@@ -505,6 +508,7 @@
       let s = 0; for (const k in m.load) s += m.load[k];
       if (s > 0) E.toast(w, p.id, 'Отряд вернулся с ресурсами: ' + Object.keys(m.load).map((k) => D.RESOURCES[k].name + ' ' + E.fmt(m.load[k])).join(', '), 'good');
     }
+    if (!p.bot) E.markDirty(w, 'march_home');
   }
 
   // распределение потерь: тяжелораненые в госпиталь, остальные гибнут
@@ -547,7 +551,9 @@
     const o = w.objs[m.target];
     if (!o || o.k !== 'barb') {
       E.mail(w, p, 'report', 'Цель исчезла', { text: 'Когда отряд прибыл, варваров уже не было.' });
-      sendBack(w, m, now); return;
+      sendBack(w, m, now);
+      if (p && !p.bot) E.markDirty(w, 'battle_barb');
+      return;
     }
     const bt = barbTroops(o);
     const A = { troops: m.troops, bon: marchBonus(w, p, m, now), skill: cmdSkillSide(p, m.cmd), unitDef: {} };
@@ -600,15 +606,18 @@
     if (!p.bot || win === false) E.mail(w, p, 'report', (win ? 'Победа над варварами ' : 'Поражение от варваров ') + o.lvl + ' ур.', report);
     E.ev(w, 'all', { type: 'battle', x: o.x, y: o.y });
     sendBack(w, m, now);
+    if (p && !p.bot) E.markDirty(w, 'battle_barb');
   }
 
   function arriveAttackCity(w, m, now) {
     const p = w.players[m.pid];
     const t = w.players[m.target.slice(2)];
-    if (!t) { sendBack(w, m, now); return; }
+    if (!t) { sendBack(w, m, now); if (p && !p.bot) E.markDirty(w, 'battle_city'); return; }
     if (t.shield > now) {
       E.mail(w, p, 'report', 'Атака сорвана', { text: 'Город ' + t.name + ' был под щитом мира.' });
-      sendBack(w, m, now); return;
+      sendBack(w, m, now);
+      if ((p && !p.bot) || !t.bot) E.markDirty(w, 'battle_city');
+      return;
     }
     E.update(w, t, now);
     const tl = E.lvl(t, 'watchtower');
@@ -675,16 +684,17 @@
     E.mail(w, t, 'report', (win ? 'Ваш город разграблен: ' : 'Атака отбита: ') + p.name, rep(false));
     E.ev(w, 'all', { type: 'battle', x: t.x, y: t.y });
     sendBack(w, m, now);
+    if ((p && !p.bot) || (t && !t.bot)) E.markDirty(w, 'battle_city');
   }
 
   function arriveGather(w, m, now) {
     const p = w.players[m.pid];
     const o = w.objs[m.target];
-    if (!o || o.k !== 'node') { E.toast(w, p.id, 'Ресурсная точка исчезла, отряд возвращается', 'info'); sendBack(w, m, now); return; }
+    if (!o || o.k !== 'node') { E.toast(w, p.id, 'Ресурсная точка исчезла, отряд возвращается', 'info'); sendBack(w, m, now); if (p && !p.bot) E.markDirty(w, 'march_gather'); return; }
     if (o.occ && w.marches[o.occ] && w.marches[o.occ].id !== m.id) {
       const other = w.marches[o.occ];
       const op = w.players[other.pid];
-      if (!op || op.id === p.id || (op.alliance && op.alliance === p.alliance)) { E.toast(w, p.id, 'Точку уже занял союзник', 'info'); sendBack(w, m, now); return; }
+      if (!op || op.id === p.id || (op.alliance && op.alliance === p.alliance)) { E.toast(w, p.id, 'Точку уже занял союзник', 'info'); sendBack(w, m, now); if (p && !p.bot) E.markDirty(w, 'march_gather'); return; }
       // бой за точку
       const A = { troops: m.troops, bon: marchBonus(w, p, m, now), skill: cmdSkillSide(p, m.cmd), unitDef: {} };
       const Bs = { troops: other.troops, bon: marchBonus(w, op, other, now), skill: cmdSkillSide(op, other.cmd), unitDef: {} };
@@ -699,6 +709,7 @@
       E.mail(w, p, 'report', (winA ? 'Победа' : 'Поражение') + ' в бою за ' + D.NODES[o.res].name, mk({ name: p.name, start: troopsSummary(r.A.start), left: m.troops, wounded: casA.wounded, dead: casA.dead }, { name: op.name, start: troopsSummary(r.B.start), left: other.troops }, casA, winA, kpA));
       E.mail(w, op, 'report', (winA ? 'Поражение' : 'Победа') + ' в бою за ' + D.NODES[o.res].name, mk({ name: op.name, start: troopsSummary(r.B.start), left: other.troops, wounded: casB.wounded, dead: casB.dead }, { name: p.name, start: troopsSummary(r.A.start), left: m.troops }, casB, !winA, kpB));
       E.ev(w, 'all', { type: 'battle', x: o.x, y: o.y });
+      if ((p && !p.bot) || (op && !op.bot)) E.markDirty(w, 'battle_node');
       if (winA) { finishGather(w, other, now, true); }
       else { sendBack(w, m, now); return; }
     }
@@ -712,6 +723,7 @@
     m.gEnd = now + amount / rate * 3600000;
     m.x0 = m.x1; m.y0 = m.y1;
     o.occ = m.id;
+    if (p && !p.bot) E.markDirty(w, 'march_gather');
   }
   function finishGather(w, m, now, early) {
     const o = w.objs[m.target];
@@ -731,6 +743,7 @@
       if (o.amount <= (o.res === 'gems' ? 1 : 100)) delObj(w, o.id);
     }
     sendBack(w, m, now);
+    if (p && !p.bot) E.markDirty(w, 'gather_finish');
   }
 
   function arriveScout(w, m, now) {
@@ -762,6 +775,8 @@
     }
     E.mail(w, p, 'scout', 'Отчёт разведки' + (rep.name ? ': ' + rep.name : ''), rep);
     sendBack(w, m, now);
+    const st = m.target && m.target.indexOf('p:') === 0 ? w.players[m.target.slice(2)] : null;
+    if ((p && !p.bot) || (st && !st.bot)) E.markDirty(w, 'scout_arrive');
   }
 
   function processMarches(w, now) {
@@ -917,7 +932,12 @@
         if (m.st === 'camp' && ok) { m.st = 'inrally'; members.push(mid); }
         else if (m.st === 'go') sendBack(w, m, now);
       });
-      if (!ok || !members.length) { members.forEach((mid) => sendBack(w, w.marches[mid], now)); delete w.rallies[id]; E.ev(w, 'alliance:' + r.alliance, { type: 'toast', text: 'Сбор отменён: цель исчезла', kind: 'info' }); continue; }
+      if (!ok || !members.length) {
+        const hasHuman = (!leader.bot) || members.some((mid) => { const mm = w.marches[mid]; return mm && w.players[mm.pid] && !w.players[mm.pid].bot; });
+        members.forEach((mid) => sendBack(w, w.marches[mid], now)); delete w.rallies[id]; E.ev(w, 'alliance:' + r.alliance, { type: 'toast', text: 'Сбор отменён: цель исчезла', kind: 'info' });
+        if (hasHuman) E.markDirty(w, 'rally_cancel');
+        continue;
+      }
       const troops = {};
       members.forEach((mid) => { const m = w.marches[mid]; for (const u in m.troops) troops[u] = (troops[u] || 0) + m.troops[u]; });
       const dist = Math.hypot(r.tx - leader.x, r.ty - leader.y);
@@ -926,7 +946,11 @@
       w.marches[main.id] = main;
       r.launched = true; r.main = main.id; r.arrive = main.t1;
       E.ev(w, 'alliance:' + r.alliance, { type: 'toast', text: 'Сбор ' + r.name + ' выступил!', kind: 'good' });
-      if (r.target.indexOf('p:') === 0) E.toast(w, r.target.slice(2), '⚔ Сбор альянса идёт на ваш город! Прибытие через ' + E.fmtTime((main.t1 - now) / 1000), 'bad');
+      const rt = r.target.indexOf('p:') === 0 ? w.players[r.target.slice(2)] : null;
+      if (rt) E.toast(w, rt.id, '⚔ Сбор альянса идёт на ваш город! Прибытие через ' + E.fmtTime((main.t1 - now) / 1000), 'bad');
+      if (!leader.bot || (rt && !rt.bot) || members.some((mid) => { const mm = w.marches[mid]; return mm && w.players[mm.pid] && !w.players[mm.pid].bot; })) {
+        E.markDirty(w, 'rally_launch');
+      }
     }
   }
   function arriveRally(w, main, now) {
@@ -935,7 +959,10 @@
     const members = (main.members || []).map((mid) => w.marches[mid]).filter(Boolean);
     delete w.marches[main.id];
     if (r) delete w.rallies[r.id];
-    const finish = () => members.forEach((m) => { m.x0 = main.x1; m.y0 = main.y1; m.x1 = main.x1; m.y1 = main.y1; m.st = 'go'; m.t0 = now; m.t1 = now; sendBack(w, m, now); });
+    const finish = () => {
+      members.forEach((m) => { m.x0 = main.x1; m.y0 = main.y1; m.x1 = main.x1; m.y1 = main.y1; m.st = 'go'; m.t0 = now; m.t1 = now; sendBack(w, m, now); });
+      if ((leader && !leader.bot) || members.some((m) => w.players[m.pid] && !w.players[m.pid].bot)) E.markDirty(w, 'battle_rally');
+    };
     if (!leader || !members.length) { finish(); return; }
     let defTroops, defBon = {}, defSkill = null, garrison = false, wallLvl = 0, tower = 0, defUnit = {}, t = null, o = null, defCmd = null;
     if (main.target.indexOf('p:') === 0) {
@@ -1016,6 +1043,9 @@
     E.ev(w, 'all', { type: 'battle', x: main.x1, y: main.y1 });
     members.forEach((m) => { m.st = 'go'; m.x0 = main.x1; m.y0 = main.y1; m.x1 = main.x1; m.y1 = main.y1; m.t0 = now; m.t1 = now; sendBack(w, m, now); });
     for (const m of members) { if (E.troopTotal(m.troops) < 1) { const p = w.players[m.pid]; delete w.marches[m.id]; if (p) { if (m.cmd && p.cmds[m.cmd]) p.cmds[m.cmd].busy = null; if (m.cmd2 && p.cmds[m.cmd2]) p.cmds[m.cmd2].busy = null; } } }
+    if ((leader && !leader.bot) || (t && !t.bot) || members.some((m) => w.players[m.pid] && !w.players[m.pid].bot)) {
+      E.markDirty(w, 'battle_rally');
+    }
   }
 
   /* ============================== ОНЛАЙН ============================== */

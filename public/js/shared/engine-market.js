@@ -64,6 +64,7 @@
       if (o.side === 'buy' && o.esc > 0) p.res.gold += o.esc;
       if (o.side === 'sell' && o.amt > 0) addRes(p, o.res, o.amt);
       if (why) { plog(p, why, now); E.toast(w, p.id, why); }
+      if (!p.bot && E.markDirty) E.markDirty(w, 'market_order_close');
     }
     delete m.orders[o.id];
   }
@@ -84,6 +85,7 @@
     // тот, чья заявка ждала в стакане, узнаёт о сделке всплывающим сообщением
     const maker = takerSide === 'buy' ? sp : bp;
     if (maker && !maker.bot) E.toast(w, maker.id, 'Биржа: ' + (takerSide === 'buy' ? 'продано ' : 'куплено ') + qty, 'good');
+    if (E.markDirty && ((bp && !bp.bot) || (sp && !sp.bot))) E.markDirty(w, 'market_trade');
     if (buy.amt <= 0) closeOrder(w, m, buy, now);
     if (sell.amt <= 0) closeOrder(w, m, sell, now);
   }
@@ -228,6 +230,7 @@
       giveLot(w, seller, l);
       if (seller && !seller.bot) { E.mail(w, seller, 'system', 'Аукцион: лот не продан', 'На лот «' + lotName(l) + '» не было ставок. Он возвращён вам.'); plog(seller, 'Аукцион: лот «' + lotName(l) + '» возвращён', now); }
     }
+    if (E.markDirty && ((seller && !seller.bot) || (winner && !winner.bot))) E.markDirty(w, 'auction_finish');
   }
   C.aucCreate = function (w, p, a, now) {
     const m = mk(w);
@@ -264,7 +267,7 @@
       const prev = w.players[l.bidder];
       if (prev) {
         prev.res.gold += l.bid;
-        if (!prev.bot && prev.id !== p.id) { E.mail(w, prev, 'system', 'Аукцион: ставку перебили', 'Вашу ставку ' + E.fmt(l.bid) + ' на лот «' + lotName(l) + '» перебил ' + p.name + ' (' + E.fmt(amount) + '). Золото возвращено.'); E.toast(w, prev.id, 'Вашу ставку на «' + lotName(l) + '» перебили', 'bad'); }
+        if (!prev.bot && prev.id !== p.id) { E.mail(w, prev, 'system', 'Аукцион: ставку перебили', 'Вашу ставку ' + E.fmt(l.bid) + ' на лот «' + lotName(l) + '» перебил ' + p.name + ' (' + E.fmt(amount) + '). Золото возвращено.'); E.toast(w, prev.id, 'Вашу ставку на «' + lotName(l) + '» перебили', 'bad'); if (E.markDirty) E.markDirty(w, 'auction_outbid'); }
       }
     }
     p.res.gold -= amount;

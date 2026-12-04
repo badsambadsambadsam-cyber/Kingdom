@@ -35,8 +35,9 @@ const Data = require('./public/js/shared/data.js');
 const createAdmin = require('./admin.js');
 const Engine = require('./public/js/shared/engine.js');
 const { Store } = require('./db.js');
+const { MySqlStore, getMySqlConfig, probeTcpPort, formatProbeError } = require('./db-mysql.js');
 
-const PORT = Number(process.env.PORT) || 8080;
+const PORT = Number(process.env.PORT) || 3000;
 const BOTS = process.env.BOTS !== undefined ? Number(process.env.BOTS) : 16;
 const SAVE_DIR = path.join(__dirname, 'save');
 const DB_FILE = process.env.DB || path.join(SAVE_DIR, 'kingdoms.db');
@@ -57,53 +58,137 @@ function clientIp(req, socket) {
 /*  База данных и мир                                                  */
 /* ------------------------------------------------------------------ */
 if (!fs.existsSync(SAVE_DIR)) fs.mkdirSync(SAVE_DIR, { recursive: true });
-let store;
-try {
-  store = new Store(DB_FILE);
-} catch (e) {
-  console.error('\n[ошибка] ' + e.message + '\n');
-  process.exit(1);
-}
-console.log('[бд] ' + DB_FILE + ' (' + store.kind + ')');
+let store = null;
+let dbLabel = DB_FILE;
+let world = null;
+let mysqlCfg = getMySqlConfig(process.env);
+let mysqlStartupError = null;
+let dbStatusCache = { at: 0, value: null };
 
-let world = store.loadWorld();
-if (world) {
-  Engine.migrate(world);
-  if (world.cfg) world.cfg = Engine.normCfg(world.cfg);
-  console.log('[мир] загружен из БД: правителей ' + Object.keys(world.players).length + ', учётных записей ' + store.accountCount());
-} else if (fs.existsSync(LEGACY_JSON)) {
-  // перенос старого сохранения world.json в базу
-  world = JSON.parse(fs.readFileSync(LEGACY_JSON, 'utf8'));
-  const accounts = world.accounts || {};
-  delete world.accounts;
-  Engine.migrate(world);
-  store.saveWorld(world);
-  let n = 0;
-  for (const k in accounts) {
-    const a = accounts[k];
-    if (!world.players[a.pid] || store.accountByName(a.name)) continue;
-    store.createAccount(a.name, a.hash, a.salt, a.pid, Date.now(), null);
-    n++;
+async function getDbStatus(force) {
+  const now = Date.now();
+  if (!force && dbStatusCache.value && now - dbStatusCache.at < 4000) {
+    return dbStatusCache.value;
   }
-  fs.renameSync(LEGACY_JSON, LEGACY_JSON + '.imported');
-  console.log('[мир] перенесён из world.json в базу: правителей ' + Object.keys(world.players).length + ', учётных записей ' + n);
-} else {
-  world = Engine.createWorld({ seed: Math.floor(Math.random() * 1e9), mode: 'online', bots: BOTS, now: Date.now() });
-  store.saveWorld(world);
-  console.log('[мир] создан новый мир, seed=' + world.seed + ', ИИ-правителей: ' + BOTS);
+  const cfg = mysqlCfg || getMySqlConfig(process.env);
+  let value;
+  if (store && store.kind === 'mysql') {
+    const ping = await store.ping();
+    value = {
+      active: 'mysql',
+      connected: !!ping.ok,
+      mysqlHost: cfg.host,
+      mysqlPort: cfg.port,
+      portReachable: !!ping.ok,
+      latencyMs: ping.latencyMs,
+      configured: true,
+      missing: [],
+      error: ping.ok ? null : (ping.error || 'нет связи с MySQL'),
+      checkedAt: Date.now()
+    };
+  } else {
+    const probe = await probeTcpPort(cfg.host, cfg.port, 2200);
+    value = {
+      active: 'sqlite',
+      connected: false,
+      mysqlHost: probe.host,
+      mysqlPort: probe.port,
+      portReachable: !!probe.ok,
+      latencyMs: probe.latencyMs,
+      configured: !!cfg.configured,
+      missing: cfg.configured ? [] : cfg.missing,
+      error: mysqlStartupError || (probe.ok ? null : probe.error),
+      checkedAt: Date.now()
+    };
+  }
+  dbStatusCache = { at: Date.now(), value: value };
+  return value;
 }
-// кто сейчас в сети (не сохраняется в базу)
-Object.defineProperty(world, '_online', { value: new Set(), writable: true, enumerable: false });
 
+async function initDatabaseAndWorld() {
+  mysqlCfg = getMySqlConfig(process.env);
+  mysqlStartupError = null;
+  if (mysqlCfg.enabled) {
+    if (!mysqlCfg.configured) {
+      mysqlStartupError = 'не заданы переменные: ' + mysqlCfg.missing.join(', ');
+      console.warn('[бд] MySQL запрошен, но ' + mysqlStartupError + ' — запускаюсь на локальной SQLite');
+    } else {
+      try {
+        const myStore = new MySqlStore(mysqlCfg);
+        await myStore.init();
+        store = myStore;
+        dbLabel = 'mysql://' + myStore.target;
+        console.log('[бд] ' + dbLabel + ' (' + store.kind + ')');
+      } catch (e) {
+        mysqlStartupError = formatProbeError(e);
+        console.error('[бд] не удалось подключиться к MySQL (' + mysqlCfg.host + ':' + mysqlCfg.port + '): ' + mysqlStartupError + ' — перехожу на SQLite');
+      }
+    }
+  }
+  if (!store) {
+    store = new Store(DB_FILE);
+    dbLabel = DB_FILE;
+    console.log('[бд] ' + DB_FILE + ' (' + store.kind + ')');
+  }
+
+  world = store.loadWorld();
+  if (!world && store.kind === 'mysql' && mysqlCfg.migrateFromSqlite && fs.existsSync(DB_FILE)) {
+    console.log('[бд] перенос существующего мира из SQLite (' + DB_FILE + ') в MySQL...');
+    const sqliteStore = new Store(DB_FILE);
+    try {
+      const info = await store.importFromSqlite(sqliteStore);
+      if (info.imported) {
+        await store._preload();
+        world = store.loadWorld();
+        console.log('[бд] перенос завершён: правителей ' + info.players + ', учётных записей ' + info.accounts);
+      }
+    } finally {
+      sqliteStore.close();
+    }
+  }
+
+  if (world) {
+    Engine.migrate(world);
+    if (world.cfg) world.cfg = Engine.normCfg(world.cfg);
+    console.log('[мир] загружен из БД: правителей ' + Object.keys(world.players).length + ', учётных записей ' + store.accountCount());
+  } else if (fs.existsSync(LEGACY_JSON)) {
+    // перенос старого сохранения world.json в базу
+    world = JSON.parse(fs.readFileSync(LEGACY_JSON, 'utf8'));
+    const accounts = world.accounts || {};
+    delete world.accounts;
+    Engine.migrate(world);
+    store.saveWorld(world);
+    let n = 0;
+    for (const k in accounts) {
+      const a = accounts[k];
+      if (!world.players[a.pid] || store.accountByName(a.name)) continue;
+      store.createAccount(a.name, a.hash, a.salt, a.pid, Date.now(), null);
+      n++;
+    }
+    fs.renameSync(LEGACY_JSON, LEGACY_JSON + '.imported');
+    console.log('[мир] перенесён из world.json в базу: правителей ' + Object.keys(world.players).length + ', учётных записей ' + n);
+  } else {
+    world = Engine.createWorld({ seed: Math.floor(Math.random() * 1e9), mode: 'online', bots: BOTS, now: Date.now() });
+    store.saveWorld(world);
+    console.log('[мир] создан новый мир, seed=' + world.seed + ', ИИ-правителей: ' + BOTS);
+  }
+  // кто сейчас в сети (не сохраняется в базу)
+  Object.defineProperty(world, '_online', { value: new Set(), writable: true, enumerable: false });
+}
+
+let lastSave = Date.now();
 function saveWorld() {
+  if (!store || !world) return;
   try {
     const t = Date.now();
     const n = store.saveWorld(world);
+    lastSave = Date.now();
     if (n > 200) console.log('[бд] сохранено записей: ' + n + ' за ' + (Date.now() - t) + ' мс');
   } catch (e) {
-    if (Store.isCorruptionError && Store.isCorruptionError(e)) {
+    if (store.repair && Store.isCorruptionError && Store.isCorruptionError(e)) {
       try {
         store.repair(world);
+        lastSave = Date.now();
         return;
       } catch (e2) {
         console.error('[бд] не удалось восстановить базу', e2);
@@ -111,6 +196,13 @@ function saveWorld() {
     }
     console.error('[бд] ошибка сохранения', e);
   }
+}
+function saveIfDirty(now) {
+  const reasons = Engine.consumeDirty ? Engine.consumeDirty(world) : null;
+  if (!reasons || !reasons.length) return false;
+  lastSave = now || Date.now();
+  saveWorld();
+  return true;
 }
 
 /* ------------------------------------------------------------------ */
@@ -366,6 +458,7 @@ function handle(s, msg) {
     s.lastState = '';
     pushState(s, true);
     flushEvents();
+    saveIfDirty(Date.now());
     const motd = Engine.gcfg(world).game.motd;
     if (motd) s.conn.send({ t: 'ev', ev: { type: 'toast', text: '📢 ' + motd, kind: 'info' } });
     return;
@@ -406,9 +499,11 @@ function handle(s, msg) {
       res = { ok: false, error: 'Внутренняя ошибка сервера' };
     }
     if (p && p.name !== nameBefore) { try { store.renameAccount(p.id, p.name); } catch (e) { /* */ } }
+    saveIfDirty(now);
     s.conn.send({ t: 'res', id: msg.id, ok: !!res.ok, error: res.error, data: res.data });
     flushEvents();
     pushState(s, false);
+    saveIfDirty(Date.now());
   }
 }
 
@@ -445,25 +540,8 @@ function flushEvents() {
 /* ------------------------------------------------------------------ */
 /*  Игровой цикл                                                       */
 /* ------------------------------------------------------------------ */
-let lastSave = Date.now();
 let tickMs = 0;
-setInterval(() => {
-  const now = Date.now();
-  try { Engine.tick(world, now); } catch (e) { console.error('[tick]', e); }
-  tickMs = tickMs * 0.9 + (Date.now() - now) * 0.1;
-  flushEvents();
-  for (const s of sessions) pushState(s, false);
-  if (now - lastSave > SAVE_EVERY) { lastSave = now; saveWorld(); }
-}, 1000);
-setInterval(() => { try { store.purgeSessions(Date.now()); } catch (e) { /* */ } }, 3600000);
-
-setInterval(() => {
-  for (const s of sessions) {
-    if (!s.conn.alive) { s.conn.close(1001); continue; }
-    s.conn.alive = false;
-    s.conn.ping();
-  }
-}, 30000);
+let adminHandle = () => false;
 
 /* ------------------------------------------------------------------ */
 /*  HTTP                                                               */
@@ -474,16 +552,6 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8'
 };
 function json(res, code, obj) { res.writeHead(code, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-cache' }); res.end(JSON.stringify(obj)); }
-
-// админка: страница /admin и API /admin/api
-const adminHandle = createAdmin({
-  Engine: Engine, Data: Data, store: store, dbFile: DB_FILE, started: STARTED,
-  getWorld: () => world, saveWorld: saveWorld, hashPass: hashPass, validName: validName,
-  kickPid: kickPid, kickAll: kickAll, banText: banText,
-  connections: () => sessions.size, tickMs: () => Math.round(tickMs * 10) / 10,
-  // после изменений из админки: разослать события и свежее состояние
-  afterChange: (pid) => { refreshOnline(); flushEvents(); for (const s of sessions) if (!pid || s.pid === pid) pushState(s, true); }
-});
 
 function handleHttp(req, res) {
   let url;
@@ -496,8 +564,31 @@ function handleHttp(req, res) {
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Allow-Headers': 'Content-Type' }); res.end(); return; }
   }
   if (url === '/api/status') {
-    json(res, 200, { ok: true, server: true, players: Object.values(world.players).filter((p) => !p.bot).length, bots: Object.values(world.players).filter((p) => p.bot).length,
-      online: onlineCount(), version: Engine.VERSION, db: store.kind, register: Engine.gcfg(world).game.register });
+    const forceCheck = String(req.url || '').indexOf('check=1') >= 0;
+    getDbStatus(forceCheck).then((dbStatus) => {
+      json(res, 200, {
+        ok: true,
+        server: true,
+        players: Object.values(world.players).filter((p) => !p.bot).length,
+        bots: Object.values(world.players).filter((p) => p.bot).length,
+        online: onlineCount(),
+        version: Engine.VERSION,
+        db: store.kind,
+        dbStatus: dbStatus,
+        register: Engine.gcfg(world).game.register
+      });
+    }).catch(() => {
+      json(res, 200, {
+        ok: true,
+        server: true,
+        players: Object.values(world.players).filter((p) => !p.bot).length,
+        bots: Object.values(world.players).filter((p) => p.bot).length,
+        online: onlineCount(),
+        version: Engine.VERSION,
+        db: store.kind,
+        register: Engine.gcfg(world).game.register
+      });
+    });
     return;
   }
   if (url === '/api/top') {
@@ -544,33 +635,78 @@ server.on('error', (e) => {
 });
 
 const HOST = process.env.HOST || undefined; // HOST=127.0.0.1 — принимать соединения только от nginx на этой же машине
-server.listen(PORT, HOST, () => {
-  console.log('==============================================');
-  const proto = secure ? 'https' : 'http';
-  console.log('  Королевства — сервер запущен');
-  console.log('  Откройте в браузере:  ' + proto + '://localhost:' + PORT);
-  console.log('  Друзья в локальной сети: ' + proto + '://<ваш-IP>:' + PORT);
-  console.log('  Админка: ' + proto + '://localhost:' + PORT + '/admin' + (process.env.ADMIN_PASSWORD ? '' : ' (пароль по умолчанию: slashlab)'));
-  console.log('  WebSocket игроков: ' + (secure ? 'wss' : 'ws') + '://<адрес>:' + PORT + '/ws');
-  console.log('  База данных: ' + DB_FILE);
-  console.log('  Остановить: Ctrl+C');
-  console.log('==============================================');
-  if (process.env.OPEN_BROWSER === '1') {
-    const cmd = process.platform === 'win32' ? 'start "" "http://localhost:' + PORT + '"' : process.platform === 'darwin' ? 'open http://localhost:' + PORT : 'xdg-open http://localhost:' + PORT;
-    require('child_process').exec(cmd, () => {});
+
+async function startServer() {
+  try {
+    await initDatabaseAndWorld();
+  } catch (e) {
+    console.error('\n[ошибка] ' + (e && e.message ? e.message : e) + '\n');
+    process.exit(1);
   }
-});
+
+  // админка: страница /admin и API /admin/api
+  adminHandle = createAdmin({
+    Engine: Engine, Data: Data, store: store, dbFile: dbLabel, started: STARTED,
+    getWorld: () => world, saveWorld: saveWorld, hashPass: hashPass, validName: validName,
+    kickPid: kickPid, kickAll: kickAll, banText: banText,
+    connections: () => sessions.size, tickMs: () => Math.round(tickMs * 10) / 10,
+    // после изменений из админки: разослать события и свежее состояние
+    afterChange: (pid) => { refreshOnline(); flushEvents(); for (const s of sessions) if (!pid || s.pid === pid) pushState(s, true); }
+  });
+
+  setInterval(() => {
+    const now = Date.now();
+    try { Engine.tick(world, now); } catch (e) { console.error('[tick]', e); }
+    tickMs = tickMs * 0.9 + (Date.now() - now) * 0.1;
+    flushEvents();
+    for (const s of sessions) pushState(s, false);
+    if (saveIfDirty(now)) return;
+    if (now - lastSave > SAVE_EVERY) { lastSave = now; saveWorld(); }
+  }, 1000);
+  setInterval(() => { try { store.purgeSessions(Date.now()); } catch (e) { /* */ } }, 3600000);
+
+  setInterval(() => {
+    for (const s of sessions) {
+      if (!s.conn.alive) { s.conn.close(1001); continue; }
+      s.conn.alive = false;
+      s.conn.ping();
+    }
+  }, 30000);
+
+  server.listen(PORT, HOST, () => {
+    console.log('==============================================');
+    const proto = secure ? 'https' : 'http';
+    console.log('  Королевства — сервер запущен');
+    console.log('  Откройте в браузере:  ' + proto + '://localhost:' + PORT);
+    console.log('  Друзья в локальной сети: ' + proto + '://<ваш-IP>:' + PORT);
+    console.log('  Админка: ' + proto + '://localhost:' + PORT + '/admin' + (process.env.ADMIN_PASSWORD ? '' : ' (пароль по умолчанию: slashlab)'));
+    console.log('  WebSocket игроков: ' + (secure ? 'wss' : 'ws') + '://<адрес>:' + PORT + '/ws');
+    console.log('  База данных: ' + dbLabel);
+    console.log('  Остановить: Ctrl+C');
+    console.log('==============================================');
+    if (process.env.OPEN_BROWSER === '1') {
+      const cmd = process.platform === 'win32' ? 'start "" "http://localhost:' + PORT + '"' : process.platform === 'darwin' ? 'open http://localhost:' + PORT : 'xdg-open http://localhost:' + PORT;
+      require('child_process').exec(cmd, () => {});
+    }
+  });
+}
 
 let stopping = false;
-function shutdown() {
+async function shutdown() {
   if (stopping) return;
   stopping = true;
   console.log('\n[мир] сохраняю в базу и выключаюсь...');
   saveWorld();
-  store.close();
+  const forceExit = setTimeout(() => process.exit(0), 4000);
+  forceExit.unref();
+  try {
+    if (store && store.close) await store.close();
+  } catch (e) { /* */ }
   process.exit(0);
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('SIGHUP', shutdown);
 process.on('SIGBREAK', shutdown);
+
+startServer();

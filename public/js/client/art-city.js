@@ -805,6 +805,9 @@
     return { prims: p, actors: [{ x: 0.0, y: 0.3, act: 'chop' }] };
   };
   GEO.quarry = function (t, m) {
+    if (window.QuarryArt && window.QuarryArt.build) {
+      return window.QuarryArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(ground(0, 0, 1.9, 1.9, '#a09a8c'));
     // скальная стена
@@ -922,6 +925,9 @@
     return { prims: p, flags: [[0.55, 0.35, 53]], fire: [[0.0, 0.15, 1]], smoke: [[0.0, 0.15, 8]], actors: [{ x: 0.25, y: 0.1, act: 'idle' }, { x: -0.2, y: 0.3, act: 'idle', dir: -1 }] };
   };
   GEO.alliancecenter = function (t, m) {
+    if (window.AllianceCenterArt && window.AllianceCenterArt.build) {
+      return window.AllianceCenterArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     const wall = t === 0 ? m.plaster : '#e6dfcf';
     p.push(tbox(0, 0, 0, 1.8, 1.8, 4, '#b5ae9f', { tex: 'stone' }));
@@ -1086,7 +1092,7 @@
     const sh = type === 'cityhall' || type === 'castle' ? 1 : type === 'watchtower' ? 0.46 : 0.75;
     ctx.beginPath(); ctx.ellipse(6, 6, 72 * sh, 31 * sh, 0, 0, 7); ctx.fill();
     T.renderPrims(ctx, g.prims);
-    const spr = cropSprite({ canvas: c, ox: ox, oy: oy, w: W, h: H, flags: g.flags || [], smoke: g.smoke || [], mill: g.mill || [], sawmills: g.sawmills || [], taverns: g.taverns || [], watchtowers: g.watchtowers || [], barracks: g.barracks || [], scoutcamps: g.scoutcamps || [], hospitals: g.hospitals || [], academies: g.academies || [], glow: g.glow || [], fire: g.fire || [], actors: g.actors || [] });
+    const spr = cropSprite({ canvas: c, ox: ox, oy: oy, w: W, h: H, flags: g.flags || [], smoke: g.smoke || [], mill: g.mill || [], sawmills: g.sawmills || [], taverns: g.taverns || [], watchtowers: g.watchtowers || [], barracks: g.barracks || [], scoutcamps: g.scoutcamps || [], hospitals: g.hospitals || [], academies: g.academies || [], alliancecenters: g.alliancecenters || [], quarries: g.quarries || [], glow: g.glow || [], fire: g.fire || [], actors: g.actors || [] });
     cache.set(key, spr);
     return spr;
   }
@@ -1147,6 +1153,16 @@
         window.AcademyArt.drawAnim(ctx, ac, bx, by, sc, t, P, env);
       });
     }
+    if (spr.alliancecenters && spr.alliancecenters.length && window.AllianceCenterArt && window.AllianceCenterArt.drawAnim) {
+      spr.alliancecenters.forEach((alc) => {
+        window.AllianceCenterArt.drawAnim(ctx, alc, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.quarries && spr.quarries.length && window.QuarryArt && window.QuarryArt.drawAnim) {
+      spr.quarries.forEach((qr) => {
+        window.QuarryArt.drawAnim(ctx, qr, bx, by, sc, t, P, env);
+      });
+    }
     spr.mill.forEach((mm) => {
       const c = P(bx + mm[0] * sc, by + mm[1] * sc, mm[2] * sc);
       ctx.save(); ctx.translate(c[0], c[1]);
@@ -1191,12 +1207,13 @@
     return T.makeIcon('bld' + type + civColor, 96, function (ctx, s) {
       const spr = buildingSprite(type, 5, civColor);
       ctx.fillStyle = '#3b2f22'; T.roundRect(ctx, 0, 0, s, s, 10); ctx.fill();
-      const sc = type === 'academy' ? 0.54 : type === 'hospital' ? 0.54 : type === 'scoutcamp' ? 0.49 : type === 'barracks' ? 0.44 : type === 'watchtower' ? 0.49 : type === 'tavern' ? 0.45 : type === 'lumbermill' ? 0.56 : 0.62;
-      const oy = type === 'academy' ? s * 0.81 : type === 'hospital' ? s * 0.80 : type === 'scoutcamp' ? s * 0.78 : type === 'barracks' ? s * 0.78 : type === 'watchtower' ? s * 0.87 : type === 'tavern' ? s * 0.77 : type === 'lumbermill' ? s * 0.74 : s * 0.78;
-      ctx.drawImage(spr.canvas, s / 2 - spr.ox * sc, oy - spr.oy * sc, spr.w * sc, spr.h * sc);
-      if ((spr.sawmills && spr.sawmills.length) || (spr.taverns && spr.taverns.length) || (spr.watchtowers && spr.watchtowers.length) || (spr.barracks && spr.barracks.length) || (spr.scoutcamps && spr.scoutcamps.length) || (spr.hospitals && spr.hospitals.length) || (spr.academies && spr.academies.length) || (spr.mill && spr.mill.length)) {
+      const sc = type === 'quarry' ? 0.56 : type === 'alliancecenter' ? 0.45 : type === 'academy' ? 0.54 : type === 'hospital' ? 0.54 : type === 'scoutcamp' ? 0.49 : type === 'barracks' ? 0.44 : type === 'watchtower' ? 0.49 : type === 'tavern' ? 0.45 : type === 'lumbermill' ? 0.56 : 0.62;
+      const oxShift = type === 'alliancecenter' ? -4.5 : type === 'quarry' ? -1.5 : 0;
+      const oy = type === 'quarry' ? s * 0.77 : type === 'alliancecenter' ? s * 0.82 : type === 'academy' ? s * 0.81 : type === 'hospital' ? s * 0.80 : type === 'scoutcamp' ? s * 0.78 : type === 'barracks' ? s * 0.78 : type === 'watchtower' ? s * 0.87 : type === 'tavern' ? s * 0.77 : type === 'lumbermill' ? s * 0.74 : s * 0.78;
+      ctx.drawImage(spr.canvas, s / 2 + oxShift - spr.ox * sc, oy - spr.oy * sc, spr.w * sc, spr.h * sc);
+      if ((spr.sawmills && spr.sawmills.length) || (spr.taverns && spr.taverns.length) || (spr.watchtowers && spr.watchtowers.length) || (spr.barracks && spr.barracks.length) || (spr.scoutcamps && spr.scoutcamps.length) || (spr.hospitals && spr.hospitals.length) || (spr.academies && spr.academies.length) || (spr.alliancecenters && spr.alliancecenters.length) || (spr.quarries && spr.quarries.length) || (spr.mill && spr.mill.length)) {
         ctx.save();
-        ctx.translate(s / 2, oy);
+        ctx.translate(s / 2 + oxShift, oy);
         drawAnimated(ctx, spr, 0, 0, sc, 0.35);
         ctx.restore();
       }

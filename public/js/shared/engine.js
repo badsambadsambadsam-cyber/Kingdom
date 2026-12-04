@@ -47,6 +47,32 @@
   E.toast = function (w, pid, text, kind) { if (w.players[pid] && w.players[pid].bot) return; ev(w, pid, { type: 'toast', text: text, kind: kind || 'info' }); };
   E.drainEvents = function (w) { const e = w.events || []; w.events = []; return e; };
 
+  /* ---------------------- мгновенное сохранение ---------------------- */
+  E.markDirty = function (w, reason) {
+    if (!w) return;
+    if (!w._saveReasons) Object.defineProperty(w, '_saveReasons', { value: new Set(), writable: true, enumerable: false });
+    w._saveReasons.add(String(reason || 'state'));
+  };
+  E.consumeDirty = function (w) {
+    if (!w || !w._saveReasons || !w._saveReasons.size) return [];
+    const out = Array.from(w._saveReasons);
+    w._saveReasons.clear();
+    return out;
+  };
+  E.READ_ONLY_CMDS = new Set(['ping', 'map', 'findNearest', 'marchInfo', 'online', 'ranking', 'playerInfo', 'allianceList', 'chatHistory', 'market']);
+  E.shouldSaveCommand = function (cmd, res) {
+    if (!res || !res.ok) return false;
+    if (E.READ_ONLY_CMDS.has(cmd)) return false;
+    if (cmd === 'collect') return !!(res.data && res.data.amount > 0);
+    if (cmd === 'collectAll') {
+      const d = res.data;
+      return !!(d && ((d.food || 0) + (d.wood || 0) + (d.stone || 0) + (d.gold || 0) > 0));
+    }
+    if (cmd === 'helpAll') return !!(res.data && res.data.helped > 0);
+    if (cmd === 'speedupAuto') return !!(res.data && res.data.used > 0);
+    return true;
+  };
+
   /* ------------------------------ стоимость ------------------------------ */
   E.gemsForSeconds = function (s) { return s <= 0 ? 0 : Math.max(1, Math.ceil(s / 3600 * 140)); };
   const GEM_RATE = { food: 200, wood: 200, stone: 150, gold: 100 };
@@ -195,6 +221,7 @@
       // защита новичка снимается на 10 ур. ратуши (≈)
       if (q.to >= 10 && p.newbie) { p.newbie = false; }
     }
+    if (!p.bot) E.markDirty(w, 'build_complete');
   }
 
   /* ------------------------------ бонусы ------------------------------ */
@@ -478,7 +505,10 @@
       const pts = D.VIP_LOGIN_POINTS[Math.min(p.vip.streak, D.VIP_LOGIN_POINTS.length - 1)];
       p.vip.pts += pts;
       E.daily(p, 'login', 1, now);
-      if (!p.bot) E.toast(w, pid, 'Ежедневный вход: +' + pts + ' очков VIP (серия ' + p.vip.streak + ' дн.)', 'good');
+      if (!p.bot) {
+        E.toast(w, pid, 'Ежедневный вход: +' + pts + ' очков VIP (серия ' + p.vip.streak + ' дн.)', 'good');
+        E.markDirty(w, 'daily_login');
+      }
     }
   };
 
@@ -500,6 +530,7 @@
       p.rq = null;
       E.toast(w, p.id, 'Исследование «' + D.TECHS[r.id].name + '» ' + r.to + ' ур. завершено', 'good');
       E.removeHelps(w, p, 'research');
+      if (!p.bot) E.markDirty(w, 'research_complete');
     }
     // обучение
     for (const bt in p.tq) {
@@ -513,6 +544,7 @@
         delete p.tq[bt];
         E.toast(w, p.id, 'Обучено: ' + D.UNITS[q.unit].name + ' ×' + q.n, 'good');
         E.removeHelps(w, p, 'train:' + bt);
+        if (!p.bot) E.markDirty(w, 'train_complete');
       }
     }
     // лечение
@@ -521,6 +553,7 @@
       p.hq = null;
       E.toast(w, p.id, 'Лечение завершено', 'good');
       E.removeHelps(w, p, 'heal');
+      if (!p.bot) E.markDirty(w, 'heal_complete');
     }
     // бусты
     if (p.boosts.length) p.boosts = p.boosts.filter((b) => b.end > now);
@@ -1378,7 +1411,9 @@
     }
     if (r.error) return { ok: false, error: r.error, data: r.missing ? { missing: r.missing } : undefined };
     E.calcPower(w, p);
-    return { ok: true, data: r.data };
+    const out = { ok: true, data: r.data };
+    if (!p.bot && E.shouldSaveCommand(cmd, out)) E.markDirty(w, 'cmd:' + cmd);
+    return out;
   };
 
   E.worldMeta = function (w) { return { seed: w.seed, size: w.size, mode: w.mode, created: w.created }; };

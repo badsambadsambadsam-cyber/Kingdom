@@ -146,7 +146,8 @@
       try { E.tick(this.w, now); } catch (e) { console.error(e); }
       this.flush();
       this.pushState(false);
-      if (now - this.lastSave > 15000) { this.lastSave = now; this.save(); }
+      const dirty = E.consumeDirty ? E.consumeDirty(this.w) : [];
+      if (dirty.length || now - this.lastSave > 15000) { this.lastSave = now; this.save(); }
     }
     flush() {
       const evs = E.drainEvents(this.w);
@@ -174,6 +175,7 @@
       const r = E.command(this.w, this.pid, cmd, args || {}, now);
       this.flush();
       this.pushState(false);
+      if (E.consumeDirty && E.consumeDirty(this.w).length) { this.lastSave = now; this.save(); }
       return Promise.resolve({ ok: r.ok, error: r.error, data: r.data });
     }
     close() { if (this.timer) clearInterval(this.timer); this.save(); }
