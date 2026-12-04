@@ -108,31 +108,14 @@
     return '<div class="civinfo"><img src="' + A.portrait(cv.commander, 96) + '"><div><b>' + UI.esc(cv.name) + '</b> — «' + UI.esc(cv.motto) + '»<br>Стартовый командир: <b>' + UI.esc(D.COMMANDERS[cv.commander].name) + '</b>' +
       (uu ? '<br>Уникальные войска: <b>' + UI.esc(uu.name) + '</b> (IV–V тир)' : '<br><small class="muted">Без уникальных войск</small>') + '</div></div>';
   }
-  function dbStatusHtml(srv) {
-    const d = srv && srv.dbStatus;
-    if (!d) return '';
-    const addr = UI.esc(d.mysqlHost + ':' + d.mysqlPort);
-    const ms = typeof d.latencyMs === 'number' ? ' (' + d.latencyMs + ' мс)' : '';
-    let cls = 'warn', text = '';
-    if (d.active === 'mysql' && d.connected) {
-      cls = 'ok';
-      text = 'БД: <b>MySQL ' + addr + '</b> — подключено' + ms;
-    } else if (d.active === 'mysql' && !d.connected) {
-      cls = 'bad';
-      text = 'БД: <b>MySQL ' + addr + '</b> — нет связи' + (d.error ? ' (' + UI.esc(d.error) + ')' : '');
-    } else if (d.configured && d.error) {
-      cls = 'bad';
-      const portNote = d.portReachable ? 'порт открыт' + ms + ', ' : 'порт недоступен, ';
-      text = 'БД: <b>SQLite</b> (резерв) · MySQL <b>' + addr + '</b> — ' + portNote + UI.esc(d.error);
-    } else if (d.portReachable) {
-      cls = 'warn';
-      const miss = d.missing && d.missing.length ? '; не заданы: ' + UI.esc(d.missing.join(', ')) : '';
-      text = 'БД: <b>SQLite</b> · MySQL <b>' + addr + '</b> — порт открыт' + ms + miss;
-    } else {
-      cls = 'bad';
-      text = 'БД: <b>SQLite</b> · MySQL <b>' + addr + '</b> — порт недоступен' + (d.error ? ': ' + UI.esc(d.error) : '');
-    }
-    return '<div class="dbstat ' + cls + '"><i></i><span>' + text + '</span><button type="button" class="dbretry" id="lDbCheck" title="Проверить доступность порта MySQL">' + (L.dbChecking ? '…' : '↻') + '</button></div>';
+  function dbLampsHtml(srv) {
+    const d = srv && srv.dbStatus ? srv.dbStatus : null;
+    const sqliteOk = !!(d && d.sqlite);
+    const mysqlOk = !!(d && d.mysql);
+    return '<span class="dblamps">' +
+      '<i class="dblamp ' + (sqliteOk ? 'ok' : 'bad') + '" data-lamp="sqlite" title="' + (sqliteOk ? 'SQLite: доступен' : 'SQLite: недоступен') + '" aria-label="' + (sqliteOk ? 'SQLite: доступен' : 'SQLite: недоступен') + '"></i>' +
+      '<i class="dblamp ' + (mysqlOk ? 'ok' : 'bad') + '" data-lamp="mysql" title="' + (mysqlOk ? 'MySQL (MariaDB): доступен' : 'MySQL (MariaDB): недоступен') + '" aria-label="' + (mysqlOk ? 'MySQL (MariaDB): доступен' : 'MySQL (MariaDB): недоступен') + '"></i>' +
+    '</span>';
   }
   function renderLogin() {
     const el = $('#login');
@@ -146,34 +129,20 @@
         '<button class="btn gold big" id="lStart">' + (save ? 'Новая игра' : 'Начать игру') + '</button><p class="muted small">Одиночная игра идёт прямо в браузере: королевство населяют правители под управлением ИИ. Прогресс сохраняется в этом браузере, время идёт и когда вкладка закрыта.</p>';
     } else {
       const srv = L.server ? L.server.host : (lsGet('kg_server') || defaultServer());
-      const dbName = L.server && L.server.db === 'mysql' ? 'MySQL' : 'SQLite';
-      if (L.server) h += '<div class="srvinfo"><div>Сервер королевства: <b>' + UI.esc(L.server.host) + '</b> · правителей: ' + L.server.players + ' · <span class="onl inline"><i></i>в игре сейчас: ' + L.server.online + '</span></div>' + dbStatusHtml(L.server) + (L.server.register === false ? '<div><b>Регистрация новых правителей временно закрыта</b></div>' : '') + '</div>';
-      h += '<form id="lForm" autocomplete="on">' + (L.server ? '<input type="hidden" id="lServer" value="' + UI.esc(srv) + '">' : '<input type="text" id="lServer" placeholder="адрес сервера, например localhost:8080" value="' + UI.esc(srv) + '">') +
+      h += '<div class="srvinfo"><span class="srvrow"><span>Сервер королевства:</span>' + dbLampsHtml(L.server) + '</span>' + (L.server && L.server.register === false ? '<div><b>Регистрация новых правителей временно закрыта</b></div>' : '') + '</div>';
+      h += '<form id="lForm" autocomplete="on">' + (L.server ? '<input type="hidden" id="lServer" value="' + UI.esc(srv) + '">' : '<input type="text" id="lServer" placeholder="адрес сервера" value="' + UI.esc(srv) + '">') +
         '<div class="tabs small"><button type="button" class="tab ' + (L.mode === 'login' ? 'on' : '') + '" data-lmode="login">Вход</button><button type="button" class="tab ' + (L.mode === 'register' ? 'on' : '') + '" data-lmode="register">Регистрация</button></div>' +
         '<input type="text" id="lUser" name="username" autocomplete="username" maxlength="16" placeholder="Имя правителя" value="' + UI.esc(lsGet('kg_user') || '') + '">' +
         '<input type="password" id="lPass" name="password" autocomplete="' + (L.mode === 'register' ? 'new-password' : 'current-password') + '" placeholder="Пароль' + (L.mode === 'register' ? ' (от 6 символов)' : '') + '">' +
         (L.mode === 'register' ? '<input type="password" id="lPass2" autocomplete="new-password" placeholder="Повторите пароль"><h4>Цивилизация</h4>' + civCards() + civInfo() : '') +
         '<button type="submit" class="btn gold big" id="lOnline">' + (L.mode === 'register' ? 'Создать правителя' : 'Войти') + '</button></form>' +
-        (L.mode === 'login' ? '<p class="muted small c">Нет учётной записи? <a href="#" data-lmode="register">Зарегистрируйтесь</a> — прогресс хранится на сервере в базе ' + dbName + '.</p>' : '<p class="muted small c">Имя и пароль хранятся на сервере (пароль — только в виде хэша). Весь прогресс сохраняется в базе ' + dbName + ' и доступен с любого устройства.</p>') +
-        (L.server ? '' : CFG.server ? '<p class="muted small">Не удалось связаться с сервером игры. Проверьте интернет и попробуйте ещё раз.</p>' : '<p class="muted small">Для сетевой игры запустите сервер: <code>node server.js</code> (или <code>start-server.bat</code>) в папке игры и откройте <code>http://localhost:8080</code>.</p>');
+        (L.mode === 'login' ? '<p class="muted small c">Нет учётной записи? <a href="#" data-lmode="register">Зарегистрируйтесь</a> — прогресс хранится на сервере.</p>' : '<p class="muted small c">Имя и пароль хранятся на сервере (пароль — только в виде хэша). Весь прогресс сохраняется на сервере и доступен с любого устройства.</p>') +
+        (L.server ? '' : '<p class="muted small c">Не удалось связаться с сервером игры. Попробуйте позже.</p>');
     }
     if (L.err) h += '<p class="err">' + UI.esc(L.err) + '</p>';
     h += '<p class="credit">Данные основаны на Rise of Kingdoms Wiki (CC BY-SA). Фанатский проект, не связан с Lilith Games.</p></div>';
     el.innerHTML = h;
     el.classList.add('show');
-    const dbBtn = $('#lDbCheck');
-    if (dbBtn) dbBtn.onclick = () => {
-      if (L.dbChecking) return;
-      const keep = {}; ['lUser', 'lPass', 'lPass2'].forEach((id) => { const i = $('#' + id); if (i) keep[id] = i.value; });
-      L.dbChecking = true;
-      renderLogin();
-      detectServer(true).then((srv) => {
-        L.dbChecking = false;
-        if (srv) L.server = srv;
-        renderLogin();
-        for (const id in keep) { const i = $('#' + id); if (i) i.value = keep[id]; }
-      });
-    };
     el.querySelectorAll('[data-ltab]').forEach((b) => b.onclick = () => { L.tab = b.dataset.ltab; L.err = ''; renderLogin(); });
     el.querySelectorAll('[data-lmode]').forEach((b) => b.onclick = (e) => { e.preventDefault(); const u = $('#lUser') ? $('#lUser').value : ''; L.mode = b.dataset.lmode; L.err = ''; renderLogin(); if ($('#lUser')) $('#lUser').value = u; });
     el.querySelectorAll('[data-civ]').forEach((b) => b.onclick = () => {

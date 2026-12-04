@@ -65,42 +65,34 @@ let mysqlCfg = getMySqlConfig(process.env);
 let mysqlStartupError = null;
 let dbStatusCache = { at: 0, value: null };
 
+function isSqliteAvailable() {
+  try {
+    if (store && store.kind !== 'mysql' && store.db) {
+      store.db.prepare('SELECT 1').get();
+      return true;
+    }
+    fs.accessSync(SAVE_DIR, fs.constants.W_OK);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 async function getDbStatus(force) {
   const now = Date.now();
   if (!force && dbStatusCache.value && now - dbStatusCache.at < 4000) {
     return dbStatusCache.value;
   }
-  const cfg = mysqlCfg || getMySqlConfig(process.env);
-  let value;
+  const sqliteOk = isSqliteAvailable();
+  let mysqlOk = false;
   if (store && store.kind === 'mysql') {
     const ping = await store.ping();
-    value = {
-      active: 'mysql',
-      connected: !!ping.ok,
-      mysqlHost: cfg.host,
-      mysqlPort: cfg.port,
-      portReachable: !!ping.ok,
-      latencyMs: ping.latencyMs,
-      configured: true,
-      missing: [],
-      error: ping.ok ? null : (ping.error || 'нет связи с MySQL'),
-      checkedAt: Date.now()
-    };
-  } else {
-    const probe = await probeTcpPort(cfg.host, cfg.port, 2200);
-    value = {
-      active: 'sqlite',
-      connected: false,
-      mysqlHost: probe.host,
-      mysqlPort: probe.port,
-      portReachable: !!probe.ok,
-      latencyMs: probe.latencyMs,
-      configured: !!cfg.configured,
-      missing: cfg.configured ? [] : cfg.missing,
-      error: mysqlStartupError || (probe.ok ? null : probe.error),
-      checkedAt: Date.now()
-    };
+    mysqlOk = !!ping.ok;
   }
+  const value = {
+    sqlite: sqliteOk,
+    mysql: mysqlOk
+  };
   dbStatusCache = { at: Date.now(), value: value };
   return value;
 }
@@ -573,7 +565,6 @@ function handleHttp(req, res) {
         bots: Object.values(world.players).filter((p) => p.bot).length,
         online: onlineCount(),
         version: Engine.VERSION,
-        db: store.kind,
         dbStatus: dbStatus,
         register: Engine.gcfg(world).game.register
       });
@@ -585,7 +576,7 @@ function handleHttp(req, res) {
         bots: Object.values(world.players).filter((p) => p.bot).length,
         online: onlineCount(),
         version: Engine.VERSION,
-        db: store.kind,
+        dbStatus: { sqlite: false, mysql: false },
         register: Engine.gcfg(world).game.register
       });
     });

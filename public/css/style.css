@@ -331,18 +331,12 @@ label.chk { display: block; margin: 6px 0; cursor: pointer; }
 .civinfo img { width: 72px; height: 72px; }
 .save { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fff7; border: 2px solid var(--gold); border-radius: 12px; padding: 10px 14px; margin: 6px 0; }
 .err { color: var(--bad); font-weight: 700; text-align: center; }
-.srvinfo { background: #fff7; border: 1px solid var(--parch3); border-radius: 10px; padding: 6px 10px; text-align: center; font-size: 13px; margin: 4px 0 8px; }
-.dbstat { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 5px; padding-top: 5px; border-top: 1px dashed rgba(90, 62, 32, 0.25); font-size: 12px; line-height: 1.35; width: 100%; }
-.dbstat > span { text-align: left; }
-.dbstat i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.dbstat.ok { color: #246a35; font-weight: 500; }
-.dbstat.warn { color: #8a5608; font-weight: 500; }
-.dbstat.bad { color: #a3261b; font-weight: 500; }
-.dbstat.ok i { background: #2fa84f; box-shadow: 0 0 6px #2fa84f; }
-.dbstat.warn i { background: #d49018; box-shadow: 0 0 6px #d49018; }
-.dbstat.bad i { background: #c93b2b; box-shadow: 0 0 6px #c93b2b; }
-.dbretry { flex: none; background: #fff8; border: 1px solid var(--parch3); border-radius: 6px; padding: 2px 6px; font-size: 12px; cursor: pointer; color: inherit; line-height: 1.2; }
-.dbretry:hover { background: #fff; }
+.srvinfo { background: #fff7; border: 1px solid var(--parch3); border-radius: 10px; padding: 7px 12px; text-align: center; font-size: 13px; margin: 4px 0 8px; }
+.srvrow { display: inline-flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600; color: var(--ink); }
+.dblamps { display: inline-flex; align-items: center; gap: 8px; }
+.dblamp { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; border: 1px solid rgba(0, 0, 0, 0.22); }
+.dblamp.ok { background: radial-gradient(circle at 35% 30%, #a5f3b4, #28a745 55%, #166a2a); box-shadow: 0 0 7px rgba(40, 167, 69, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.65); }
+.dblamp.bad { background: radial-gradient(circle at 35% 30%, #ff9d92, #d63626 55%, #84180d); box-shadow: 0 0 7px rgba(214, 54, 38, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.55); }
 #lForm .btn.big { width: 100%; margin-top: 10px; }
 .lbox a { color: var(--blue); font-weight: 600; }
 .credit { font-size: 11px; color: var(--ink2); text-align: center; margin-top: 10px; }
