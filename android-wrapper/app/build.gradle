@@ -1,0 +1,81 @@
+plugins {
+    id 'com.android.application'
+}
+
+def appProps = new Properties()
+def appPropsFile = rootProject.file('app.properties')
+if (appPropsFile.exists()) {
+    appPropsFile.withInputStream { appProps.load(it) }
+}
+
+def configuredAppId = (appProps.getProperty('APP_ID') ?: 'com.example.mykingdom').trim()
+def configuredVersionCode = Integer.parseInt((appProps.getProperty('VERSION_CODE') ?: '2').trim())
+def configuredVersionName = (appProps.getProperty('VERSION_NAME') ?: '2.0').trim()
+def configuredGameUrl = (appProps.getProperty('GAME_URL') ?: 'https://game.example.ru/').trim()
+if (!configuredGameUrl.endsWith('/')) {
+    configuredGameUrl = configuredGameUrl + '/'
+}
+
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+def hasKeystoreProps = keystorePropsFile.exists()
+if (hasKeystoreProps) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+android {
+    namespace 'com.kingdoms.wrapper'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId configuredAppId
+        minSdk 24
+        targetSdk 35
+        versionCode configuredVersionCode
+        versionName configuredVersionName
+
+        buildConfigField 'String', 'GAME_URL', "\"${configuredGameUrl.replace('\"', '')}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        if (hasKeystoreProps && keystoreProps.getProperty('storeFile')) {
+            release {
+                storeFile file(keystoreProps.getProperty('storeFile'))
+                storePassword keystoreProps.getProperty('storePassword')
+                keyAlias keystoreProps.getProperty('keyAlias')
+                keyPassword keystoreProps.getProperty('keyPassword')
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signingConfigs.findByName('release') != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.core:core:1.15.0'
+}

@@ -5,3 +5,10 @@ save/*.db-wal
 save/*.db-shm
 public/test.php
 public/phpm5/
+*.jks
+*.keystore
+android-wrapper/keystore.properties
+android-wrapper/local.properties
+android-wrapper/.gradle/
+android-wrapper/build/
+android-wrapper/app/build/
