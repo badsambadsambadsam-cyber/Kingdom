@@ -1,1 +1,7 @@
 save/*.*
+.env
+save/*.db
+save/*.db-wal
+save/*.db-shm
+public/test.php
+public/phpm5/
