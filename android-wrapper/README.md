@@ -26,7 +26,7 @@ GAME_URL=https://ваш-домен.ru/
 
 ### Вариант А — через Android Studio (самый простой)
 1. Откройте папку `android-wrapper` в **Android Studio**.
-2. Дождитесь синхронизации Gradle.
+2. Дождитесь синхронизации Gradle (в настройках **Settings → Build, Execution, Deployment → Build Tools → Gradle** должен быть выбран **Use Gradle from: `gradle-wrapper.properties` file** — в нём зафиксирован Gradle 8.9 для AGP 8.7.3).
 3. В меню выберите **Build → Generate Signed App Bundle or APK**.
 4. Выберите **APK** (или **Android App Bundle (AAB)** — RuStore принимает оба формата).
 5. В поле **Key store path** выберите ваш локальный файл **`mykingdom.jks`**, введите **Key store password**, **Key alias** и **Key password** от версии 1.0.

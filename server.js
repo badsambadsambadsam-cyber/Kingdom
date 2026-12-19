@@ -34,8 +34,7 @@ try {
 const Data = require('./public/js/shared/data.js');
 const createAdmin = require('./admin.js');
 const Engine = require('./public/js/shared/engine.js');
-const { Store } = require('./db.js');
-const { MySqlStore, getMySqlConfig, probeTcpPort, formatProbeError } = require('./db-mysql.js');
+const { MySqlStore, getMySqlConfig, formatProbeError } = require('./db-mysql.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const BOTS = process.env.BOTS !== undefined ? Number(process.env.BOTS) : 16;
@@ -55,80 +54,38 @@ function clientIp(req, socket) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  База данных и мир                                                  */
+/*  База данных MariaDB/MySQL и мир                                    */
 /* ------------------------------------------------------------------ */
-if (!fs.existsSync(SAVE_DIR)) fs.mkdirSync(SAVE_DIR, { recursive: true });
 let store = null;
-let dbLabel = DB_FILE;
+let dbLabel = 'mariadb';
 let world = null;
 let mysqlCfg = getMySqlConfig(process.env);
-let mysqlStartupError = null;
-let dbStatusCache = { at: 0, value: null };
-
-function isSqliteAvailable() {
-  try {
-    if (store && store.kind !== 'mysql' && store.db) {
-      store.db.prepare('SELECT 1').get();
-      return true;
-    }
-    fs.accessSync(SAVE_DIR, fs.constants.W_OK);
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
-
-async function getDbStatus(force) {
-  const now = Date.now();
-  if (!force && dbStatusCache.value && now - dbStatusCache.at < 4000) {
-    return dbStatusCache.value;
-  }
-  const sqliteOk = isSqliteAvailable();
-  let mysqlOk = false;
-  if (store && store.kind === 'mysql') {
-    const ping = await store.ping();
-    mysqlOk = !!ping.ok;
-  }
-  const value = {
-    sqlite: sqliteOk,
-    mysql: mysqlOk
-  };
-  dbStatusCache = { at: Date.now(), value: value };
-  return value;
-}
 
 async function initDatabaseAndWorld() {
   mysqlCfg = getMySqlConfig(process.env);
-  mysqlStartupError = null;
-  if (mysqlCfg.enabled) {
-    if (!mysqlCfg.configured) {
-      mysqlStartupError = 'не заданы переменные: ' + mysqlCfg.missing.join(', ');
-      console.warn('[бд] MySQL запрошен, но ' + mysqlStartupError + ' — запускаюсь на локальной SQLite');
-    } else {
-      try {
-        const myStore = new MySqlStore(mysqlCfg);
-        await myStore.init();
-        store = myStore;
-        dbLabel = 'mysql://' + myStore.target;
-        console.log('[бд] ' + dbLabel + ' (' + store.kind + ')');
-      } catch (e) {
-        mysqlStartupError = formatProbeError(e);
-        console.error('[бд] не удалось подключиться к MySQL (' + mysqlCfg.host + ':' + mysqlCfg.port + '): ' + mysqlStartupError + ' — перехожу на SQLite');
-      }
-    }
+  if (!mysqlCfg.configured) {
+    throw new Error(
+      'Не заданы параметры подключения к MariaDB (' + mysqlCfg.missing.join(', ') +
+      '). Укажите MYSQL_HOST, MYSQL_PORT, MYSQL_USER, MYSQL_PASSWORD и MYSQL_DATABASE в .env или Secrets.'
+    );
   }
-  if (!store) {
-    store = new Store(DB_FILE);
-    dbLabel = DB_FILE;
-    console.log('[бд] ' + DB_FILE + ' (' + store.kind + ')');
+  try {
+    const myStore = new MySqlStore(mysqlCfg);
+    await myStore.init();
+    store = myStore;
+    dbLabel = 'mariadb://' + myStore.target;
+    console.log('[бд] подключено к ' + dbLabel);
+  } catch (e) {
+    throw new Error('Не удалось подключиться к MariaDB (' + mysqlCfg.host + ':' + mysqlCfg.port + '): ' + formatProbeError(e));
   }
 
   world = store.loadWorld();
-  if (!world && store.kind === 'mysql' && mysqlCfg.migrateFromSqlite && fs.existsSync(DB_FILE)) {
-    console.log('[бд] перенос существующего мира из SQLite (' + DB_FILE + ') в MySQL...');
+  if (!world && mysqlCfg.migrateFromSqlite && fs.existsSync(DB_FILE)) {
+    console.log('[бд] одноразовый перенос мира из SQLite (' + DB_FILE + ') в MariaDB...');
+    const { Store } = require('./db.js');
     const sqliteStore = new Store(DB_FILE);
     try {
-      const info = await store.importFromSqlite(sqliteStore);
+      const info = await store.importFromSqlite(sqliteStore, { replace: true });
       if (info.imported) {
         await store._preload();
         world = store.loadWorld();
@@ -142,9 +99,9 @@ async function initDatabaseAndWorld() {
   if (world) {
     Engine.migrate(world);
     if (world.cfg) world.cfg = Engine.normCfg(world.cfg);
-    console.log('[мир] загружен из БД: правителей ' + Object.keys(world.players).length + ', учётных записей ' + store.accountCount());
+    console.log('[мир] загружен из MariaDB: правителей ' + Object.keys(world.players).length + ', учётных записей ' + store.accountCount());
   } else if (fs.existsSync(LEGACY_JSON)) {
-    // перенос старого сохранения world.json в базу
+    // перенос старого сохранения world.json в MariaDB
     world = JSON.parse(fs.readFileSync(LEGACY_JSON, 'utf8'));
     const accounts = world.accounts || {};
     delete world.accounts;
@@ -158,11 +115,11 @@ async function initDatabaseAndWorld() {
       n++;
     }
     fs.renameSync(LEGACY_JSON, LEGACY_JSON + '.imported');
-    console.log('[мир] перенесён из world.json в базу: правителей ' + Object.keys(world.players).length + ', учётных записей ' + n);
+    console.log('[мир] перенесён из world.json в MariaDB: правителей ' + Object.keys(world.players).length + ', учётных записей ' + n);
   } else {
     world = Engine.createWorld({ seed: Math.floor(Math.random() * 1e9), mode: 'online', bots: BOTS, now: Date.now() });
     store.saveWorld(world);
-    console.log('[мир] создан новый мир, seed=' + world.seed + ', ИИ-правителей: ' + BOTS);
+    console.log('[мир] создан новый мир в MariaDB, seed=' + world.seed + ', ИИ-правителей: ' + BOTS);
   }
   // кто сейчас в сети (не сохраняется в базу)
   Object.defineProperty(world, '_online', { value: new Set(), writable: true, enumerable: false });
@@ -175,18 +132,9 @@ function saveWorld() {
     const t = Date.now();
     const n = store.saveWorld(world);
     lastSave = Date.now();
-    if (n > 200) console.log('[бд] сохранено записей: ' + n + ' за ' + (Date.now() - t) + ' мс');
+    if (n > 200) console.log('[бд] сохранено записей в MariaDB: ' + n + ' за ' + (Date.now() - t) + ' мс');
   } catch (e) {
-    if (store.repair && Store.isCorruptionError && Store.isCorruptionError(e)) {
-      try {
-        store.repair(world);
-        lastSave = Date.now();
-        return;
-      } catch (e2) {
-        console.error('[бд] не удалось восстановить базу', e2);
-      }
-    }
-    console.error('[бд] ошибка сохранения', e);
+    console.error('[бд] ошибка сохранения в MariaDB', e);
   }
 }
 function saveIfDirty(now) {
@@ -556,29 +504,14 @@ function handleHttp(req, res) {
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Allow-Headers': 'Content-Type' }); res.end(); return; }
   }
   if (url === '/api/status') {
-    const forceCheck = String(req.url || '').indexOf('check=1') >= 0;
-    getDbStatus(forceCheck).then((dbStatus) => {
-      json(res, 200, {
-        ok: true,
-        server: true,
-        players: Object.values(world.players).filter((p) => !p.bot).length,
-        bots: Object.values(world.players).filter((p) => p.bot).length,
-        online: onlineCount(),
-        version: Engine.VERSION,
-        dbStatus: dbStatus,
-        register: Engine.gcfg(world).game.register
-      });
-    }).catch(() => {
-      json(res, 200, {
-        ok: true,
-        server: true,
-        players: Object.values(world.players).filter((p) => !p.bot).length,
-        bots: Object.values(world.players).filter((p) => p.bot).length,
-        online: onlineCount(),
-        version: Engine.VERSION,
-        dbStatus: { sqlite: false, mysql: false },
-        register: Engine.gcfg(world).game.register
-      });
+    json(res, 200, {
+      ok: true,
+      server: true,
+      players: Object.values(world.players).filter((p) => !p.bot).length,
+      bots: Object.values(world.players).filter((p) => p.bot).length,
+      online: onlineCount(),
+      version: Engine.VERSION,
+      register: Engine.gcfg(world).game.register
     });
     return;
   }

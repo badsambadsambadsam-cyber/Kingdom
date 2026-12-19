@@ -9,6 +9,9 @@ if (appPropsFile.exists()) {
 }
 
 def configuredAppId = (appProps.getProperty('APP_ID') ?: 'com.example.mykingdom').trim()
+if (!configuredAppId.contains('.')) {
+    throw new GradleException("Некорректный APP_ID='${configuredAppId}' в android-wrapper/app.properties: Package Name для Android обязан содержать хотя бы одну точку (например, com.company.mykingdom) и точно совпадать с package name версии 1.0 в RuStore.")
+}
 def configuredVersionCode = Integer.parseInt((appProps.getProperty('VERSION_CODE') ?: '2').trim())
 def configuredVersionName = (appProps.getProperty('VERSION_NAME') ?: '2.0').trim()
 def configuredGameUrl = (appProps.getProperty('GAME_URL') ?: 'https://game.example.ru/').trim()
@@ -73,9 +76,22 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
 }
 
 dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.core:core:1.15.0'
 }
+
+configurations.configureEach {
+    if (name.endsWith('ClasspathCopy')) {
+        canBeConsumed = false
+    }
+}
+

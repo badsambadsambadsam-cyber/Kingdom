@@ -812,25 +812,217 @@ class MySqlStore {
     });
   }
 
-  async importFromSqlite(sqliteStore) {
-    const world = sqliteStore.loadWorld();
-    if (!world) return { imported: false, players: 0, accounts: 0 };
-
-    this.saveWorld(world);
-    const accounts = sqliteStore.db.prepare('SELECT * FROM accounts ORDER BY id ASC').all();
-    for (const a of accounts) {
-      if (this.accountByName(a.name) || this.accountByPlayer(a.player_id)) continue;
-      this.createAccount(a.name, a.pass_hash, a.salt, a.player_id, a.created_at || Date.now(), a.last_ip || null);
-    }
-    const chats = sqliteStore.db.prepare("SELECT * FROM chat WHERE channel = 'world' ORDER BY id ASC").all();
-    for (const c of chats) {
-      this.logChat(c.channel, c.alliance_id, { pid: c.player_id, name: c.name, text: c.text, t: c.t });
-    }
+  async _clearAllTables() {
+    this._enqueue('clearAllTables', async () => {
+      const conn = await this.pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        const tables = [
+          'sessions', 'accounts', 'players', 'alliances',
+          'map_objects', 'marches', 'rallies', 'market_orders',
+          'auction_lots', 'chat', 'admin_log', 'meta'
+        ];
+        for (const t of tables) {
+          await conn.execute('DELETE FROM ' + t);
+        }
+        await conn.commit();
+      } catch (err) {
+        try { await conn.rollback(); } catch (e2) { /* */ }
+        throw err;
+      } finally {
+        conn.release();
+      }
+    });
     await this.flush();
+    this.cache.clear();
+    this._meta.clear();
+    this._accountsById.clear();
+    this._accountsByName.clear();
+    this._accountsByPlayer.clear();
+    this._sessions.clear();
+    this._adminLogs = [];
+    this._nextAccId = 1;
+    this._nextLogId = 1;
+    this._initialRows = null;
+  }
+
+  async importFromSqlite(sqliteStore, opts) {
+    opts = opts || {};
+    const srcWorld = sqliteStore.loadWorld();
+    if (!srcWorld) return { imported: false, mode: opts.replace ? 'replace' : 'merge', players: 0, bots: 0, accounts: 0, alliances: 0, skipped: 0 };
+
+    const srcAccounts = sqliteStore.db.prepare('SELECT * FROM accounts ORDER BY id ASC').all();
+    const doReplace = !!opts.replace || !this.hasWorld();
+
+    if (doReplace) {
+      if (this.hasWorld() || this.accountCount() > 0) {
+        await this._clearAllTables();
+      }
+      this.saveWorld(srcWorld);
+      let accImported = 0;
+      for (const a of srcAccounts) {
+        if (this.accountByName(a.name) || this.accountByPlayer(a.player_id)) continue;
+        this.createAccount(a.name, a.pass_hash, a.salt, a.player_id, a.created_at || Date.now(), a.last_ip || null);
+        accImported++;
+      }
+      const chats = sqliteStore.db.prepare("SELECT * FROM chat WHERE channel = 'world' ORDER BY id ASC").all();
+      for (const c of chats) {
+        this.logChat(c.channel, c.alliance_id, { pid: c.player_id, name: c.name, text: c.text, t: c.t });
+      }
+      await this.flush();
+      const allPlayers = Object.values(srcWorld.players || {});
+      const humanCount = allPlayers.filter((p) => !p.bot).length;
+      const botCount = allPlayers.length - humanCount;
+      return {
+        imported: true,
+        mode: 'replace',
+        players: allPlayers.length,
+        humans: humanCount,
+        bots: botCount,
+        accounts: accImported,
+        alliances: Object.keys(srcWorld.alliances || {}).length,
+        skipped: 0
+      };
+    }
+
+    // Безопасное слияние старых игроков из SQLite в уже существующий мир MariaDB
+    const targetWorld = this.loadWorld();
+    if (!targetWorld.nextId) targetWorld.nextId = 1;
+    const size = Number(targetWorld.size) || 120;
+    const occupied = new Set();
+    for (const p of Object.values(targetWorld.players || {})) occupied.add(p.x + ',' + p.y);
+    for (const o of Object.values(targetWorld.objs || {})) occupied.add(o.x + ',' + o.y);
+
+    const existingNames = new Set();
+    for (const p of Object.values(targetWorld.players || {})) {
+      if (!p.bot && p.name) existingNames.add(String(p.name).trim().toLowerCase());
+    }
+
+    const findFreeSpot = (prefX, prefY) => {
+      const clamp = (v) => Math.max(4, Math.min(size - 5, Math.round(Number(v) || Math.floor(size / 2))));
+      const bx = clamp(prefX), by = clamp(prefY);
+      if (!occupied.has(bx + ',' + by)) return { x: bx, y: by };
+      for (let r = 1; r < size; r++) {
+        for (let dx = -r; dx <= r; dx++) {
+          for (const dy of [-r, r]) {
+            const nx = bx + dx, ny = by + dy;
+            if (nx >= 4 && nx <= size - 5 && ny >= 4 && ny <= size - 5 && !occupied.has(nx + ',' + ny)) return { x: nx, y: ny };
+          }
+        }
+        for (let dy = -r + 1; dy <= r - 1; dy++) {
+          for (const dx of [-r, r]) {
+            const nx = bx + dx, ny = by + dy;
+            if (nx >= 4 && nx <= size - 5 && ny >= 4 && ny <= size - 5 && !occupied.has(nx + ',' + ny)) return { x: nx, y: ny };
+          }
+        }
+      }
+      return { x: bx, y: by };
+    };
+
+    const allocPlayerId = (wantedId) => {
+      if (wantedId && !targetWorld.players[wantedId] && !this.accountByPlayer(wantedId)) return wantedId;
+      let candidate = 'p' + targetWorld.nextId++;
+      while (targetWorld.players[candidate] || this.accountByPlayer(candidate)) {
+        candidate = 'p' + targetWorld.nextId++;
+      }
+      return candidate;
+    };
+
+    const accByPlayer = new Map();
+    for (const a of srcAccounts) accByPlayer.set(String(a.player_id), a);
+
+    const idMap = new Map();
+    let importedHumans = 0;
+    let importedAccounts = 0;
+    let importedAlliances = 0;
+    let skipped = 0;
+
+    const srcHumans = Object.values(srcWorld.players || {}).filter((p) => !p.bot);
+    for (const p of srcHumans) {
+      const acc = accByPlayer.get(String(p.id)) || null;
+      const nameKey = String((acc ? acc.name : p.name) || '').trim().toLowerCase();
+      if (!nameKey || existingNames.has(nameKey) || (acc && this.accountByName(acc.name))) {
+        skipped++;
+        continue;
+      }
+
+      const cloned = JSON.parse(JSON.stringify(p));
+      const newId = allocPlayerId(String(p.id));
+      idMap.set(String(p.id), newId);
+      cloned.id = newId;
+
+      const spot = findFreeSpot(cloned.x, cloned.y);
+      cloned.x = spot.x;
+      cloned.y = spot.y;
+      occupied.add(spot.x + ',' + spot.y);
+
+      // Сбрасываем ссылку на старый альянс до шага переноса альянсов
+      cloned._srcAlliance = cloned.alliance || null;
+      cloned.alliance = null;
+
+      targetWorld.players[newId] = cloned;
+      existingNames.add(nameKey);
+      importedHumans++;
+
+      if (acc) {
+        this.createAccount(acc.name, acc.pass_hash, acc.salt, newId, acc.created_at || Date.now(), acc.last_ip || null);
+        importedAccounts++;
+      }
+    }
+
+    // Переносим альянсы перенесённых игроков
+    const allianceMap = new Map();
+    for (const oldAid in (srcWorld.alliances || {})) {
+      const srcA = srcWorld.alliances[oldAid];
+      const mappedMembers = (srcA.members || []).map((m) => idMap.get(String(m))).filter(Boolean);
+      if (!mappedMembers.length) continue;
+
+      const tagKey = String(srcA.tag || '').trim().toLowerCase();
+      const existingA = Object.values(targetWorld.alliances || {}).find(
+        (a) => tagKey && String(a.tag || '').trim().toLowerCase() === tagKey
+      );
+      if (existingA) {
+        existingA.members = Array.from(new Set((existingA.members || []).concat(mappedMembers)));
+        allianceMap.set(oldAid, existingA.id);
+      } else {
+        let newAid = oldAid;
+        if (!newAid || targetWorld.alliances[newAid]) {
+          newAid = 'a' + targetWorld.nextId++;
+          while (targetWorld.alliances[newAid]) newAid = 'a' + targetWorld.nextId++;
+        }
+        const clonedA = JSON.parse(JSON.stringify(srcA));
+        clonedA.id = newAid;
+        clonedA.members = mappedMembers;
+        clonedA.leader = idMap.get(String(srcA.leader)) || mappedMembers[0];
+        targetWorld.alliances[newAid] = clonedA;
+        allianceMap.set(oldAid, newAid);
+        importedAlliances++;
+      }
+    }
+
+    for (const newId of idMap.values()) {
+      const pl = targetWorld.players[newId];
+      if (!pl) continue;
+      if (pl._srcAlliance && allianceMap.has(pl._srcAlliance)) {
+        pl.alliance = allianceMap.get(pl._srcAlliance);
+      }
+      delete pl._srcAlliance;
+    }
+
+    if (importedHumans > 0 || importedAccounts > 0) {
+      this.saveWorld(targetWorld);
+      await this.flush();
+    }
+
     return {
-      imported: true,
-      players: Object.keys(world.players || {}).length,
-      accounts: accounts.length
+      imported: importedHumans > 0 || importedAccounts > 0,
+      mode: 'merge',
+      players: importedHumans,
+      humans: importedHumans,
+      bots: 0,
+      accounts: importedAccounts,
+      alliances: importedAlliances,
+      skipped: skipped
     };
   }
 

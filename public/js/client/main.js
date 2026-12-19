@@ -108,15 +108,6 @@
     return '<div class="civinfo"><img src="' + A.portrait(cv.commander, 96) + '"><div><b>' + UI.esc(cv.name) + '</b> — «' + UI.esc(cv.motto) + '»<br>Стартовый командир: <b>' + UI.esc(D.COMMANDERS[cv.commander].name) + '</b>' +
       (uu ? '<br>Уникальные войска: <b>' + UI.esc(uu.name) + '</b> (IV–V тир)' : '<br><small class="muted">Без уникальных войск</small>') + '</div></div>';
   }
-  function dbLampsHtml(srv) {
-    const d = srv && srv.dbStatus ? srv.dbStatus : null;
-    const sqliteOk = !!(d && d.sqlite);
-    const mysqlOk = !!(d && d.mysql);
-    return '<span class="dblamps">' +
-      '<i class="dblamp ' + (sqliteOk ? 'ok' : 'bad') + '" data-lamp="sqlite" title="' + (sqliteOk ? 'SQLite: доступен' : 'SQLite: недоступен') + '" aria-label="' + (sqliteOk ? 'SQLite: доступен' : 'SQLite: недоступен') + '"></i>' +
-      '<i class="dblamp ' + (mysqlOk ? 'ok' : 'bad') + '" data-lamp="mysql" title="' + (mysqlOk ? 'MySQL (MariaDB): доступен' : 'MySQL (MariaDB): недоступен') + '" aria-label="' + (mysqlOk ? 'MySQL (MariaDB): доступен' : 'MySQL (MariaDB): недоступен') + '"></i>' +
-    '</span>';
-  }
   function renderLogin() {
     const el = $('#login');
     const save = window.Net.LocalNet.hasSave();
@@ -129,7 +120,7 @@
         '<button class="btn gold big" id="lStart">' + (save ? 'Новая игра' : 'Начать игру') + '</button><p class="muted small">Одиночная игра идёт прямо в браузере: королевство населяют правители под управлением ИИ. Прогресс сохраняется в этом браузере, время идёт и когда вкладка закрыта.</p>';
     } else {
       const srv = L.server ? L.server.host : (lsGet('kg_server') || defaultServer());
-      h += '<div class="srvinfo"><span class="srvrow"><span>Сервер королевства:</span>' + dbLampsHtml(L.server) + '</span>' + (L.server && L.server.register === false ? '<div><b>Регистрация новых правителей временно закрыта</b></div>' : '') + '</div>';
+      if (L.server && L.server.register === false) h += '<div class="srvinfo"><b>Регистрация новых правителей временно закрыта</b></div>';
       h += '<form id="lForm" autocomplete="on">' + (L.server ? '<input type="hidden" id="lServer" value="' + UI.esc(srv) + '">' : '<input type="text" id="lServer" placeholder="адрес сервера" value="' + UI.esc(srv) + '">') +
         '<div class="tabs small"><button type="button" class="tab ' + (L.mode === 'login' ? 'on' : '') + '" data-lmode="login">Вход</button><button type="button" class="tab ' + (L.mode === 'register' ? 'on' : '') + '" data-lmode="register">Регистрация</button></div>' +
         '<input type="text" id="lUser" name="username" autocomplete="username" maxlength="16" placeholder="Имя правителя" value="' + UI.esc(lsGet('kg_user') || '') + '">' +

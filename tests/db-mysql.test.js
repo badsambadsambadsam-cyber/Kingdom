@@ -321,3 +321,61 @@ test('MySqlStore.ping reports ok latency and handles connection errors gracefull
   assert.match(badPing.error, /авторизации/i);
 });
 
+test('MySqlStore.importFromSqlite safely merges old SQLite players into existing MariaDB world and supports --replace', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kingdoms-merge-'));
+  const sqliteFile = path.join(dir, 'old.db');
+  try {
+    const sqlite = new Store(sqliteFile);
+    const oldWorld = makeSampleWorld();
+    oldWorld.players.p1 = { id: 'p1', name: 'OldKing', bot: false, civ: 'rome', power: 5500, x: 15, y: 20, alliance: 'a1', b: { cityhall: { l: 12 } } };
+    oldWorld.players.p2 = { id: 'p2', name: 'ExistingUser', bot: false, civ: 'china', power: 100, x: 18, y: 20, b: { cityhall: { l: 3 } } };
+    oldWorld.alliances.a1 = { id: 'a1', name: 'Old Guard', tag: 'OLD', leader: 'p1', members: ['p1'] };
+    sqlite.saveWorld(oldWorld);
+    sqlite.createAccount('OldKing', 'oldHash1', 'oldSalt1', 'p1', 1000, '1.1.1.1');
+    sqlite.createAccount('ExistingUser', 'dupHash', 'dupSalt', 'p2', 1001, '1.1.1.2');
+
+    // MariaDB already has a world with player p1 ("ExistingUser") at (15, 20)
+    const existingWorldMeta = { v: 1, seed: 111, size: 120, mode: 'online', created: 2000, nextId: 5, lastSpawn: 0, lastBotThink: 0 };
+    const existingP1 = { id: 'p1', name: 'ExistingUser', bot: false, civ: 'britain', power: 900, x: 15, y: 20, b: { cityhall: { l: 4 } } };
+    const pool = createMockMySqlPool({
+      meta: [{ key: 'world', value: JSON.stringify(existingWorldMeta) }],
+      players: [{ data: JSON.stringify(existingP1) }],
+      accounts: [{ id: 1, name: 'ExistingUser', name_key: 'existinguser', pass_hash: 'keepHash', salt: 'keepSalt', player_id: 'p1', created_at: 2000, last_login: 2000, last_ip: null }]
+    });
+
+    const myStore = new MySqlStore({ host: '147.78.65.207', port: 3306, user: 'u', password: 'p', database: 'd' }, pool);
+    await myStore.init();
+
+    // Default merge mode: imports OldKing with remapped ID & non-overlapping coords, keeps ExistingUser intact
+    const mergeRes = await myStore.importFromSqlite(sqlite);
+    assert.equal(mergeRes.imported, true);
+    assert.equal(mergeRes.mode, 'merge');
+    assert.equal(mergeRes.humans, 1);
+    assert.equal(mergeRes.accounts, 1);
+    assert.equal(mergeRes.alliances, 1);
+    assert.equal(mergeRes.skipped, 1);
+
+    const oldKingAcc = myStore.accountByName('OldKing');
+    assert.ok(oldKingAcc);
+    assert.equal(oldKingAcc.pass_hash, 'oldHash1');
+    assert.equal(oldKingAcc.salt, 'oldSalt1');
+    assert.notEqual(oldKingAcc.player_id, 'p1');
+    assert.equal(myStore.accountByName('ExistingUser').pass_hash, 'keepHash');
+
+    // Replace mode: clears MariaDB tables and restores entire SQLite world 1-to-1
+    const replaceRes = await myStore.importFromSqlite(sqlite, { replace: true });
+    assert.equal(replaceRes.imported, true);
+    assert.equal(replaceRes.mode, 'replace');
+    assert.equal(replaceRes.humans, 2);
+    assert.equal(replaceRes.accounts, 2);
+    assert.ok(pool.executed.some((q) => q.sql === 'DELETE FROM accounts'));
+    assert.equal(myStore.accountByName('OldKing').player_id, 'p1');
+
+    sqlite.close();
+    await myStore.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
