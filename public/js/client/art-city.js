@@ -641,6 +641,9 @@
   /* ============================== здания ============================== */
   const GEO = {};
   GEO.cityhall = function (t, m) {
+    if (window.CityHallArt && window.CityHallArt.build) {
+      return window.CityHallArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [], fl = [], sm = [];
     const wall = t === 0 ? m.plaster : m.stoneW;
     p.push(tbox(0, 0, 0, 3.0, 3.0, 5, '#9d968a', { tex: 'stone', top: '#c0b9ac' }));
@@ -684,6 +687,9 @@
     return { prims: p, flags: [[-0.8, -0.7, 38 + t * 6]], actors: [{ x: 0.25, y: 0.75, act: 'train', dir: 1 }, { x: 0.62, y: 0.55, act: 'train', dir: -1 }] };
   };
   GEO.archeryrange = function (t, m) {
+    if (window.ArcheryRangeArt && window.ArcheryRangeArt.build) {
+      return window.ArcheryRangeArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(ground(0.25, 0.25, 1.4, 1.4, '#a9c77a'));
     p.push(tbox(-0.55, -0.45, 0, 0.8, 0.8, 16 + t * 3, t === 0 ? m.plaster : m.stoneW, { tex: m.wtex, win: { n: 1, nx: 1, shutter: m.shutter }, door: { pos: 0.5 } }));
@@ -704,6 +710,9 @@
     return { prims: p, flags: [[-0.55, -0.45, 32 + t * 3]], actors: [{ x: -0.35, y: 0.4, act: 'shoot', tx: 0.85, ty: -0.35 }, { x: -0.15, y: 0.6, act: 'shoot', tx: 0.85, ty: 0.55 }] };
   };
   GEO.stable = function (t, m) {
+    if (window.StableArt && window.StableArt.build) {
+      return window.StableArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(ground(0.2, 0.55, 1.5, 0.75, '#b9a26c'));
     const wcol = t === 0 ? '#9a6b3e' : '#b88a5a';
@@ -716,6 +725,9 @@
     return { prims: p, actors: [{ x: -0.3, y: 0.85, act: 'idle' }] };
   };
   GEO.siegeworkshop = function (t, m) {
+    if (window.SiegeWorkshopArt && window.SiegeWorkshopArt.build) {
+      return window.SiegeWorkshopArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(ground(0.1, 0.1, 1.8, 1.8, '#b59c70'));
     p.push(tbox(-0.6, -0.6, 0, 0.7, 0.7, 15 + t * 3, m.stoneW, { tex: 'stone', win: { n: 1, nx: 0 }, door: { pos: 0.5 } }));
@@ -830,6 +842,9 @@
     return { prims: p, actors: [{ x: 0.0, y: 0.15, act: 'mine' }, { x: 0.45, y: 0.05, act: 'mine', dir: -1 }] };
   };
   GEO.goldmine = function (t, m) {
+    if (window.GoldmineArt && window.GoldmineArt.build) {
+      return window.GoldmineArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(ground(0.1, 0.1, 1.8, 1.8, '#8d7a5e'));
     p.push(tpyramid(-0.25, -0.3, 0, 1.6, 1.4, 26, '#6f6457'));
@@ -885,6 +900,9 @@
     return { prims: p, glow: [{ x: 0.6, y: 0.45, z: 3, r: 10, col: '255,215,80' }], actors: [{ x: 0.35, y: 0.75, act: 'mine', dir: -1 }] };
   };
   GEO.storehouse = function (t, m) {
+    if (window.StorehouseArt && window.StorehouseArt.build) {
+      return window.StorehouseArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(tbox(-0.1, -0.35, 0, 1.6, 0.95, 7, m.stoneW, { tex: 'stone' }));
     p.push(tbox(-0.1, -0.35, 7, 1.6, 0.95, 13 + t * 3, t === 0 ? '#a07040' : m.plaster, { tex: t === 0 ? 'plank' : m.wtex, win: { n: 2, nx: 1, zb: 5, hh: 5 } }));
@@ -956,6 +974,9 @@
     return { prims: p, smoke: [[-0.55, -0.55, 42]], actors: [{ x: -0.25, y: 0.95, act: 'drink' }, { x: 0.3, y: 0.98, act: 'drink', dir: -1 }] };
   };
   GEO.tradingpost = function (t, m) {
+    if (window.TradingPostArt && window.TradingPostArt.build) {
+      return window.TradingPostArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(ground(0.15, 0.25, 1.6, 1.4, '#cdb27c'));
     p.push(tbox(-0.5, -0.55, 0, 0.8, 0.7, 15 + t * 2, m.plaster, { tex: m.wtex, win: { n: 1, nx: 1, shutter: m.shutter }, door: { pos: 0.5, ww: 0.13, hh: 11, double: true } }));
@@ -966,6 +987,9 @@
     return { prims: p, actors: [{ x: 0.35, y: -0.05, act: 'sell' }, { x: 0.55, y: 0.65, act: 'sell', dir: -1 }, { x: 0.1, y: 0.55, act: 'idle' }] };
   };
   GEO.castle = function (t, m) {
+    if (window.CastleArt && window.CastleArt.build) {
+      return window.CastleArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     const sw = m.stoneW;
     p.push(tbox(0, -1.05, 0, 2.1, 0.22, 14 + t * 3, sw, { tex: 'stone', battle: true }), tbox(-1.05, 0, 0, 0.22, 2.1, 14 + t * 3, sw, { tex: 'stone', battle: true }));
@@ -990,6 +1014,9 @@
     return { prims: p, smoke: [[-0.25, -0.25, 22]], actors: [{ x: 0.2, y: 0.25, act: 'hammer' }] };
   };
   GEO.shop = function (t, m) {
+    if (window.ShopArt && window.ShopArt.build) {
+      return window.ShopArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(custom(0, 0, 0, function (ctx) {
       poly(ctx, [[-0.5, -0.4, 0.5], [0.5, -0.4, 0.5], [0.5, 0.4, 0.5], [-0.5, 0.4, 0.5]], '#8e2a2a');
@@ -1026,6 +1053,9 @@
     return { prims: p, actors: [{ x: 0.3, y: 0.45, act: 'carry' }] };
   };
   GEO.monument = function (t, m) {
+    if (window.MonumentArt && window.MonumentArt.build) {
+      return window.MonumentArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(tbox(0, 0, 0, 1.2, 1.2, 3, '#b5ae9f', { tex: 'stone' }), tbox(0, 0, 3, 0.85, 0.85, 3, '#c4bdb0', { tex: 'stone' }), tbox(0, 0, 6, 0.4, 0.4, 14, '#d8d2c4', { tex: 'marble', trim: '#d4a017' }));
     p.push(statue(0, 0, 20, t === 2 ? '#d4a017' : '#9fa7a9'));
@@ -1052,6 +1082,9 @@
     return { prims: p, smoke: [[-0.6, -0.55, 37]], glow: [{ x: -0.25, y: 0.21, z: 4, r: 14, col: '255,140,40' }], actors: [{ x: 0.25, y: 0.62, act: 'hammer', smith: true }] };
   };
   GEO.lyceum = function (t, m) {
+    if (window.LyceumArt && window.LyceumArt.build) {
+      return window.LyceumArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(tbox(0, 0, 0, 1.8, 1.5, 3, '#ddd6c6', { tex: 'marble' }), tbox(0, 0, 3, 1.6, 1.3, 2, '#e6dfcf', { tex: 'marble' }));
     p.push(tbox(-0.05, -0.15, 5, 1.1, 0.8, 17, '#efe9dc', { tex: 'marble', door: { pos: 0.5, ww: 0.12, hh: 13, col: '#5a4a32' } }));
@@ -1092,7 +1125,7 @@
     const sh = type === 'cityhall' || type === 'castle' ? 1 : type === 'watchtower' ? 0.46 : 0.75;
     ctx.beginPath(); ctx.ellipse(6, 6, 72 * sh, 31 * sh, 0, 0, 7); ctx.fill();
     T.renderPrims(ctx, g.prims);
-    const spr = cropSprite({ canvas: c, ox: ox, oy: oy, w: W, h: H, flags: g.flags || [], smoke: g.smoke || [], mill: g.mill || [], sawmills: g.sawmills || [], taverns: g.taverns || [], watchtowers: g.watchtowers || [], barracks: g.barracks || [], scoutcamps: g.scoutcamps || [], hospitals: g.hospitals || [], academies: g.academies || [], alliancecenters: g.alliancecenters || [], quarries: g.quarries || [], glow: g.glow || [], fire: g.fire || [], actors: g.actors || [] });
+    const spr = cropSprite({ canvas: c, ox: ox, oy: oy, w: W, h: H, flags: g.flags || [], smoke: g.smoke || [], mill: g.mill || [], sawmills: g.sawmills || [], taverns: g.taverns || [], watchtowers: g.watchtowers || [], barracks: g.barracks || [], scoutcamps: g.scoutcamps || [], hospitals: g.hospitals || [], academies: g.academies || [], alliancecenters: g.alliancecenters || [], quarries: g.quarries || [], stables: g.stables || [], siegeworkshops: g.siegeworkshops || [], archeryranges: g.archeryranges || [], castles: g.castles || [], lyceums: g.lyceums || [], goldmines: g.goldmines || [], tradingposts: g.tradingposts || [], storehouses: g.storehouses || [], shops: g.shops || [], cityhalls: g.cityhalls || [], monuments: g.monuments || [], glow: g.glow || [], fire: g.fire || [], actors: g.actors || [] });
     cache.set(key, spr);
     return spr;
   }
@@ -1163,6 +1196,61 @@
         window.QuarryArt.drawAnim(ctx, qr, bx, by, sc, t, P, env);
       });
     }
+    if (spr.stables && spr.stables.length && window.StableArt && window.StableArt.drawAnim) {
+      spr.stables.forEach((stb) => {
+        window.StableArt.drawAnim(ctx, stb, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.siegeworkshops && spr.siegeworkshops.length && window.SiegeWorkshopArt && window.SiegeWorkshopArt.drawAnim) {
+      spr.siegeworkshops.forEach((sw) => {
+        window.SiegeWorkshopArt.drawAnim(ctx, sw, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.archeryranges && spr.archeryranges.length && window.ArcheryRangeArt && window.ArcheryRangeArt.drawAnim) {
+      spr.archeryranges.forEach((ar) => {
+        window.ArcheryRangeArt.drawAnim(ctx, ar, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.castles && spr.castles.length && window.CastleArt && window.CastleArt.drawAnim) {
+      spr.castles.forEach((cs) => {
+        window.CastleArt.drawAnim(ctx, cs, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.lyceums && spr.lyceums.length && window.LyceumArt && window.LyceumArt.drawAnim) {
+      spr.lyceums.forEach((ly) => {
+        window.LyceumArt.drawAnim(ctx, ly, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.goldmines && spr.goldmines.length && window.GoldmineArt && window.GoldmineArt.drawAnim) {
+      spr.goldmines.forEach((gm) => {
+        window.GoldmineArt.drawAnim(ctx, gm, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.tradingposts && spr.tradingposts.length && window.TradingPostArt && window.TradingPostArt.drawAnim) {
+      spr.tradingposts.forEach((tp) => {
+        window.TradingPostArt.drawAnim(ctx, tp, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.storehouses && spr.storehouses.length && window.StorehouseArt && window.StorehouseArt.drawAnim) {
+      spr.storehouses.forEach((sh) => {
+        window.StorehouseArt.drawAnim(ctx, sh, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.shops && spr.shops.length && window.ShopArt && window.ShopArt.drawAnim) {
+      spr.shops.forEach((sp) => {
+        window.ShopArt.drawAnim(ctx, sp, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.cityhalls && spr.cityhalls.length && window.CityHallArt && window.CityHallArt.drawAnim) {
+      spr.cityhalls.forEach((ch) => {
+        window.CityHallArt.drawAnim(ctx, ch, bx, by, sc, t, P, env);
+      });
+    }
+    if (spr.monuments && spr.monuments.length && window.MonumentArt && window.MonumentArt.drawAnim) {
+      spr.monuments.forEach((mn) => {
+        window.MonumentArt.drawAnim(ctx, mn, bx, by, sc, t, P, env);
+      });
+    }
     spr.mill.forEach((mm) => {
       const c = P(bx + mm[0] * sc, by + mm[1] * sc, mm[2] * sc);
       ctx.save(); ctx.translate(c[0], c[1]);
@@ -1207,11 +1295,11 @@
     return T.makeIcon('bld' + type + civColor, 96, function (ctx, s) {
       const spr = buildingSprite(type, 5, civColor);
       ctx.fillStyle = '#3b2f22'; T.roundRect(ctx, 0, 0, s, s, 10); ctx.fill();
-      const sc = type === 'quarry' ? 0.56 : type === 'alliancecenter' ? 0.45 : type === 'academy' ? 0.54 : type === 'hospital' ? 0.54 : type === 'scoutcamp' ? 0.49 : type === 'barracks' ? 0.44 : type === 'watchtower' ? 0.49 : type === 'tavern' ? 0.45 : type === 'lumbermill' ? 0.56 : 0.62;
-      const oxShift = type === 'alliancecenter' ? -4.5 : type === 'quarry' ? -1.5 : 0;
-      const oy = type === 'quarry' ? s * 0.77 : type === 'alliancecenter' ? s * 0.82 : type === 'academy' ? s * 0.81 : type === 'hospital' ? s * 0.80 : type === 'scoutcamp' ? s * 0.78 : type === 'barracks' ? s * 0.78 : type === 'watchtower' ? s * 0.87 : type === 'tavern' ? s * 0.77 : type === 'lumbermill' ? s * 0.74 : s * 0.78;
+      const sc = type === 'cityhall' ? 0.44 : type === 'castle' ? 0.56 : type === 'monument' ? 0.68 : type === 'storehouse' ? 0.65 : type === 'shop' ? 0.68 : type === 'goldmine' ? 0.65 : type === 'siegeworkshop' ? 0.64 : type === 'archeryrange' ? 0.65 : type === 'lyceum' ? 0.66 : type === 'tradingpost' ? 0.64 : type === 'stable' ? 0.56 : type === 'quarry' ? 0.56 : type === 'alliancecenter' ? 0.45 : type === 'academy' ? 0.54 : type === 'hospital' ? 0.54 : type === 'scoutcamp' ? 0.49 : type === 'barracks' ? 0.44 : type === 'watchtower' ? 0.49 : type === 'tavern' ? 0.45 : type === 'lumbermill' ? 0.56 : 0.62;
+      const oxShift = type === 'alliancecenter' ? -4.5 : type === 'quarry' ? -1.5 : type === 'stable' ? 1.0 : type === 'goldmine' ? 1.0 : 0;
+      const oy = type === 'cityhall' ? s * 0.80 : type === 'castle' ? s * 0.80 : type === 'monument' ? s * 0.80 : type === 'storehouse' ? s * 0.77 : type === 'shop' ? s * 0.78 : type === 'goldmine' ? s * 0.78 : type === 'siegeworkshop' ? s * 0.77 : type === 'archeryrange' ? s * 0.77 : type === 'lyceum' ? s * 0.76 : type === 'tradingpost' ? s * 0.77 : type === 'stable' ? s * 0.79 : type === 'quarry' ? s * 0.77 : type === 'alliancecenter' ? s * 0.82 : type === 'academy' ? s * 0.81 : type === 'hospital' ? s * 0.80 : type === 'scoutcamp' ? s * 0.78 : type === 'barracks' ? s * 0.78 : type === 'watchtower' ? s * 0.87 : type === 'tavern' ? s * 0.77 : type === 'lumbermill' ? s * 0.74 : s * 0.78;
       ctx.drawImage(spr.canvas, s / 2 + oxShift - spr.ox * sc, oy - spr.oy * sc, spr.w * sc, spr.h * sc);
-      if ((spr.sawmills && spr.sawmills.length) || (spr.taverns && spr.taverns.length) || (spr.watchtowers && spr.watchtowers.length) || (spr.barracks && spr.barracks.length) || (spr.scoutcamps && spr.scoutcamps.length) || (spr.hospitals && spr.hospitals.length) || (spr.academies && spr.academies.length) || (spr.alliancecenters && spr.alliancecenters.length) || (spr.quarries && spr.quarries.length) || (spr.mill && spr.mill.length)) {
+      if ((spr.sawmills && spr.sawmills.length) || (spr.taverns && spr.taverns.length) || (spr.watchtowers && spr.watchtowers.length) || (spr.barracks && spr.barracks.length) || (spr.scoutcamps && spr.scoutcamps.length) || (spr.hospitals && spr.hospitals.length) || (spr.academies && spr.academies.length) || (spr.alliancecenters && spr.alliancecenters.length) || (spr.quarries && spr.quarries.length) || (spr.stables && spr.stables.length) || (spr.siegeworkshops && spr.siegeworkshops.length) || (spr.archeryranges && spr.archeryranges.length) || (spr.castles && spr.castles.length) || (spr.lyceums && spr.lyceums.length) || (spr.goldmines && spr.goldmines.length) || (spr.tradingposts && spr.tradingposts.length) || (spr.storehouses && spr.storehouses.length) || (spr.shops && spr.shops.length) || (spr.cityhalls && spr.cityhalls.length) || (spr.monuments && spr.monuments.length) || (spr.mill && spr.mill.length)) {
         ctx.save();
         ctx.translate(s / 2 + oxShift, oy);
         drawAnimated(ctx, spr, 0, 0, sc, 0.35);

@@ -6,60 +6,62 @@
   const D = window.GameData;
   const A = window.Art;
   const TW = 64, TH = 32;
-  const G0 = -6, G1 = 38; // диапазон клеток земли
+  const G0 = -8, G1 = 50; // диапазон клеток земли
 
-  // расположение зданий (центр в клетках сетки 32×32, стена по периметру 2..30, ворота (30,16))
+  // расположение зданий (центр в клетках сетки 42×42, стена по периметру 0..42, ворота (42,21))
   const SLOTS = {
-    cityhall: [16, 16], academy: [10.5, 9], alliancecenter: [14.5, 6.5], tavern: [7, 12.5], lyceum: [6.5, 6.5],
-    monument: [8.5, 15], courier: [12.2, 11.2], castle: [21, 6], barracks: [24.5, 6.2], archeryrange: [27.2, 9.2], stable: [21.2, 10],
-    siegeworkshop: [27.2, 12.6], blacksmith: [24.3, 10.4], shop: [21.6, 13.6], watchtower: [27.6, 18.8], storehouse: [22.5, 21.3],
-    tradingpost: [26.4, 22], scoutcamp: [27.2, 26.6], buildershut: [12.4, 20.3],
-    hospital: [[20.6, 25.2], [23.6, 25.2], [20.6, 28.1], [23.6, 28.1]],
-    farm: [[4.6, 19.2], [7.6, 19.2], [4.6, 22.2], [7.6, 22.2]],
-    lumbermill: [[10.6, 19.2], [10.6, 22.2], [4.6, 25.2], [7.6, 25.2]],
-    quarry: [[10.6, 25.2], [4.6, 28.1], [7.6, 28.1], [10.6, 28.1]],
-    goldmine: [[14, 24.2], [17.6, 24.2], [14, 27.6], [17.6, 27.6]]
+    cityhall: [21, 21],
+    lyceum: [5.2, 5.2], alliancecenter: [13.8, 4.8], tavern: [4.8, 11.2], academy: [11.8, 10.6],
+    monument: [5.6, 16.8], courier: [12.0, 16.6], buildershut: [17.4, 14.4],
+    castle: [28.4, 5.2], barracks: [35.8, 5.0], stable: [28.2, 11.4], blacksmith: [33.6, 11.4],
+    archeryrange: [38.6, 10.8], shop: [27.8, 16.6], siegeworkshop: [36.8, 16.6],
+    storehouse: [28.2, 24.8], tradingpost: [33.6, 24.8], watchtower: [38.6, 24.8], scoutcamp: [39.0, 32.8],
+    hospital: [[29.2, 31.4], [34.4, 31.4], [29.2, 36.8], [34.4, 36.8]],
+    farm: [[4.4, 24.4], [9.2, 24.4], [4.4, 29.0], [9.2, 29.0]],
+    lumbermill: [[14.0, 24.4], [14.0, 29.0], [4.4, 33.6], [9.2, 33.6]],
+    quarry: [[14.0, 33.6], [4.4, 38.2], [9.2, 38.2], [14.0, 38.2]],
+    goldmine: [[18.8, 29.4], [23.6, 29.4], [18.8, 34.8], [23.6, 34.8]]
   };
   const SIZE = { cityhall: 3.2, castle: 2.8, monument: 1.4, courier: 1.3, shop: 1.4, buildershut: 1.2, watchtower: 1.2, blacksmith: 1.6, scoutcamp: 1.8 };
-  const HEIGHT = { cityhall: 140, castle: 85, watchtower: 136, academy: 134, monument: 85, alliancecenter: 130, lumbermill: 68, quarry: 92, tavern: 86, barracks: 92, scoutcamp: 88, hospital: 94 };
+  const HEIGHT = { cityhall: 158, castle: 112, watchtower: 136, academy: 134, monument: 92, alliancecenter: 130, lumbermill: 68, quarry: 92, stable: 92, tavern: 86, barracks: 92, scoutcamp: 88, hospital: 94, siegeworkshop: 90, archeryrange: 86, lyceum: 90, goldmine: 92, tradingpost: 88, storehouse: 88, shop: 86 };
   function sizeOf(t) { return SIZE[t] || 2; }
   function slotPos(t, n) { const s = SLOTS[t]; if (!s) return null; return Array.isArray(s[0]) ? s[(n || 1) - 1] : s; }
 
   // дороги
   const ROAD = new Set(), ROADSEG = [];
   function road(x0, y0, x1, y1) { ROADSEG.push([x0, y0, x1, y1]); for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) ROAD.add(x + ',' + y); }
-  road(19, 16, 31, 16); road(3, 16, 13, 16); road(16, 3, 16, 13); road(16, 19, 16, 22);
-  road(13, 13, 19, 13); road(13, 19, 19, 19); road(13, 13, 13, 19); road(19, 13, 19, 19);
-  road(3, 16, 3, 29); road(3, 29, 15, 29); road(19, 22, 19, 29); road(19, 22, 29, 22);
-  road(31, 16, 38, 16); // дорога от ворот
+  road(24, 21, 42, 21); road(2, 21, 18, 21); road(21, 2, 21, 18); road(21, 24, 21, 27);
+  road(18, 18, 24, 18); road(18, 24, 24, 24); road(18, 18, 18, 24); road(24, 18, 24, 24);
+  road(2, 21, 2, 40); road(2, 40, 26, 40); road(21, 27, 26, 27); road(26, 27, 26, 40); road(26, 28, 40, 28);
+  road(42, 21, 50, 21); // дорога от ворот
   // маршруты прохожих (по дорогам), повозки въезжают снаружи через ворота
   const WALKPATHS = [
-    [[31, 16], [19, 16], [19, 13], [16, 13], [16, 3]],
-    [[3, 16], [13, 16], [13, 19], [16, 19], [16, 22], [19, 22], [29, 22]],
-    [[3, 29], [3, 16], [13, 16], [13, 13], [19, 13], [19, 16], [31, 16]],
-    [[15, 29], [3, 29], [3, 16]],
-    [[19, 29], [19, 22], [16, 22], [16, 19], [19, 19], [19, 16], [31, 16]],
-    [[16, 3], [16, 13], [13, 13], [13, 16], [3, 16], [3, 24]],
-    [[29, 22], [19, 22], [19, 19], [13, 19], [13, 13], [16, 13], [16, 6]]
+    [[42, 21], [24, 21], [24, 18], [21, 18], [21, 2]],
+    [[2, 21], [18, 21], [18, 24], [21, 24], [21, 27], [26, 27], [26, 28], [40, 28]],
+    [[2, 40], [2, 21], [18, 21], [18, 18], [24, 18], [24, 21], [42, 21]],
+    [[24, 40], [2, 40], [2, 21]],
+    [[26, 40], [26, 27], [21, 27], [21, 24], [24, 24], [24, 21], [42, 21]],
+    [[21, 2], [21, 18], [18, 18], [18, 21], [2, 21], [2, 34]],
+    [[40, 28], [26, 28], [26, 27], [21, 27], [21, 24], [18, 24], [18, 18], [21, 18], [21, 6]]
   ];
   const CARTPATHS = [
-    [[38.5, 16], [19, 16], [19, 22], [24, 22]],
-    [[38.5, 16], [19, 16], [19, 13], [13, 13], [13, 16], [3, 16], [3, 22]],
-    [[38.5, 16], [19, 16], [19, 22], [19, 27]],
-    [[24, 22], [19, 22], [19, 16], [38.5, 16]],
-    [[3, 22], [3, 16], [13, 16], [13, 13], [19, 13], [19, 16], [38.5, 16]],
-    [[5, 29], [3, 29], [3, 16], [13, 16], [13, 19], [19, 19], [19, 16], [38.5, 16]]
+    [[50.5, 21], [24, 21], [24, 24], [21, 24], [21, 27], [26, 27], [26, 28], [35, 28]],
+    [[50.5, 21], [24, 21], [24, 18], [18, 18], [18, 21], [2, 21], [2, 30]],
+    [[50.5, 21], [24, 21], [24, 24], [21, 24], [21, 27], [26, 27], [26, 36]],
+    [[35, 28], [26, 28], [26, 27], [21, 27], [21, 24], [24, 24], [24, 21], [50.5, 21]],
+    [[2, 30], [2, 21], [18, 21], [18, 18], [24, 18], [24, 21], [50.5, 21]],
+    [[8, 40], [2, 40], [2, 21], [18, 21], [18, 24], [24, 24], [24, 21], [50.5, 21]]
   ];
   const PATROLS = [
-    [[31, 16], [19, 16], [19, 13], [13, 13], [13, 19], [19, 19], [19, 16], [31, 16]],
-    [[16, 3], [16, 13], [19, 13], [19, 22], [29, 22]],
-    [[29, 22], [19, 22], [19, 16], [31, 16]],
-    [[3, 29], [3, 16], [13, 16], [13, 13], [16, 13], [16, 3]]
+    [[42, 21], [24, 21], [24, 18], [18, 18], [18, 24], [24, 24], [24, 21], [42, 21]],
+    [[21, 2], [21, 18], [24, 18], [24, 24], [21, 24], [21, 27], [26, 27], [26, 28], [40, 28]],
+    [[40, 28], [26, 28], [26, 27], [21, 27], [21, 24], [24, 24], [24, 21], [42, 21]],
+    [[2, 40], [2, 21], [18, 21], [18, 18], [21, 18], [21, 2]]
   ];
 
   const City = {
-    cam: { x: 0, y: 560, z: 1 },
-    ground: null, wallFront: null, wallTier: -1, civColor: null,
+    cam: { x: 0, y: 672, z: 0.84 },
+    ground: null, wallBack: null, wallFront: null, wallTier: -1, civColor: null,
     particles: [], walkers: [], clouds: [], sparks: [], birds: [],
     hover: null,
     bubbles: [],
@@ -75,32 +77,26 @@
   /* ---------------------- земля и стена (кэш) ---------------------- */
   const ORX = (G1 - G0) * TW / 2 + 40, ORY = -G0 * 2 * TH / 2 + 120; // смещение начала координат в кэше
   const CW = (G1 - G0) * TW + 80, CH = (G1 - G0) * TH + 240;
-  function riverX(gy) { return -3 - Math.sin(gy * 0.5) * 1.1 - Math.sin(gy * 0.17) * 0.8; }
-  function isRiver(gx, gy) { return gx < 0 && Math.abs(gx - riverX(gy)) < 1.7; }
+  function riverX(gy) { return -5 - Math.sin(gy * 0.5) * 1.1 - Math.sin(gy * 0.17) * 0.8; }
+  function isRiver(gx, gy) { return gx < -2 && Math.abs(gx - riverX(gy)) < 1.7; }
   // бесшовные фактуры травы и грунта
   function texTile(kind) {
+    if ((kind === 'lawn' || kind === 'wild') && window.NatureArt && window.NatureArt.createGrassTile) {
+      return window.NatureArt.createGrassTile(kind);
+    }
     const S = 192, c = document.createElement('canvas'); c.width = S; c.height = S;
     const g = c.getContext('2d');
     const r = A.rnd(A.hash('tex' + kind));
-    const base = { lawn: '#7cab55', wild: '#6b9a46', dirt: '#cfb47e', stone: '#b7b0a0', field: '#8a6a3c' }[kind];
+    const base = { lawn: '#6ea149', wild: '#5f913d', dirt: '#cfb47e', stone: '#b7b0a0', field: '#8a6a3c' }[kind];
     g.fillStyle = base; g.fillRect(0, 0, S, S);
     const dot = (x, y, f) => { for (const dx of [0, -S, S]) for (const dy of [0, -S, S]) f(x + dx, y + dy); };
-    // мягкие пятна
     for (let i = 0; i < 26; i++) {
       const x = r() * S, y = r() * S, rr = 10 + r() * 30, k = (r() - 0.5) * 0.16;
       dot(x, y, (xx, yy) => { const gr = g.createRadialGradient(xx, yy, 0, xx, yy, rr); gr.addColorStop(0, A.shade(base, k) + 'aa'); gr.addColorStop(1, A.shade(base, k) + '00'); g.fillStyle = gr; g.fillRect(xx - rr, yy - rr, rr * 2, rr * 2); });
     }
-    if (kind === 'lawn' || kind === 'wild') {
-      for (let i = 0; i < (kind === 'wild' ? 520 : 380); i++) {
-        const x = r() * S, y = r() * S, h = 2 + r() * 4, k = (r() - 0.45) * 0.4;
-        g.strokeStyle = A.shade(base, k); g.lineWidth = 0.9;
-        dot(x, y, (xx, yy) => { g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx + (r() - 0.5) * 2, yy - h); g.stroke(); });
-      }
-      for (let i = 0; i < (kind === 'wild' ? 10 : 5); i++) { const x = r() * S, y = r() * S; g.fillStyle = ['#f3efe4', '#f1d24a', '#e8869a', '#b58ae8'][Math.floor(r() * 4)]; dot(x, y, (xx, yy) => { g.beginPath(); g.arc(xx, yy, 1.1, 0, 7); g.fill(); }); }
-    } else if (kind === 'dirt') {
+    if (kind === 'dirt') {
       for (let i = 0; i < 260; i++) { const x = r() * S, y = r() * S, rr = 0.6 + r() * 1.8; g.fillStyle = r() < 0.5 ? 'rgba(110,85,50,0.35)' : 'rgba(255,245,215,0.35)'; dot(x, y, (xx, yy) => { g.beginPath(); g.ellipse(xx, yy, rr * 1.4, rr, 0, 0, 7); g.fill(); }); }
     } else if (kind === 'stone') {
-      // брусчатка в изометрии
       g.strokeStyle = 'rgba(70,65,55,0.45)'; g.lineWidth = 1;
       for (let i = -S; i < S * 2; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + S, S / 2); g.stroke(); g.beginPath(); g.moveTo(i, S); g.lineTo(i + S, S / 2); g.stroke(); }
       for (let i = 0; i < 160; i++) { const x = r() * S, y = r() * S; g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)'; dot(x, y, (xx, yy) => g.fillRect(xx, yy, 6, 3)); }
@@ -113,19 +109,19 @@
     const c = document.createElement('canvas'); c.width = CW; c.height = CH;
     const ctx = c.getContext('2d');
     ctx.translate(ORX, ORY);
-    const r = A.rnd(A.hash('ground'));
+    const r = A.rnd(A.hash('ground_v2'));
     ctx.fillStyle = texTile('wild'); ctx.fillRect(-ORX, -ORY, CW, CH);
-    // крупные пятна: луга, кусты, тень холмов
-    for (let i = 0; i < 90; i++) {
+    // живописные солнечные луга, мягкие склоны и затенённые рощи вокруг города
+    for (let i = 0; i < 110; i++) {
       const gx = G0 + r() * (G1 - G0), gy = G0 + r() * (G1 - G0);
-      if (gx > 1 && gx < 31 && gy > 1 && gy < 31) continue;
-      const p = iso(gx, gy), rr = 60 + r() * 140, k = r();
-      const col = k < 0.4 ? '120,150,60' : k < 0.75 ? '70,110,45' : '180,165,90';
-      const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], rr); g.addColorStop(0, 'rgba(' + col + ',0.28)'); g.addColorStop(1, 'rgba(' + col + ',0)');
-      ctx.save(); ctx.translate(p[0], p[1]); ctx.scale(1, 0.55); ctx.translate(-p[0], -p[1]); ctx.fillStyle = g; ctx.fillRect(p[0] - rr, p[1] - rr, rr * 2, rr * 2); ctx.restore();
+      if (gx > -0.5 && gx < 42.5 && gy > -0.5 && gy < 42.5) continue;
+      const p = iso(gx, gy), rr = 75 + r() * 165, k = r();
+      const col = k < 0.42 ? '142,188,76' : k < 0.76 ? '56,102,40' : '188,184,96';
+      const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], rr); g.addColorStop(0, 'rgba(' + col + ',0.30)'); g.addColorStop(1, 'rgba(' + col + ',0)');
+      ctx.save(); ctx.translate(p[0], p[1]); ctx.scale(1, 0.54); ctx.translate(-p[0], -p[1]); ctx.fillStyle = g; ctx.fillRect(p[0] - rr, p[1] - rr, rr * 2, rr * 2); ctx.restore();
     }
     // поля за стеной
-    [[32.5, 3, 37, 9.5, '#c9a64a'], [32.5, 20, 37.5, 27, '#8aa24a'], [8, 32.5, 14, 37.5, '#d8b85a'], [20, 32.5, 28, 37, '#a0a84a'], [-5, 31.5, 0, 37, '#c9a64a']].forEach((f, i) => {
+    [[44.5, 4, 49, 12.5, '#c9a64a'], [44.5, 25, 49.5, 34, '#8aa24a'], [10, 44.5, 18, 49.5, '#d8b85a'], [25, 44.5, 35, 49, '#a0a84a'], [-3, 44.0, 4, 49, '#c9a64a']].forEach((f, i) => {
       ctx.fillStyle = texTile('field'); grect(ctx, f[0], f[1], f[2], f[3]); ctx.fill();
       const along = i % 2 ? 'x' : 'y';
       for (let k = 0.3; k < (along === 'x' ? f[3] - f[1] : f[2] - f[0]); k += 0.42) {
@@ -136,17 +132,29 @@
       }
       ctx.strokeStyle = 'rgba(90,70,40,0.6)'; ctx.lineWidth = 2; grect(ctx, f[0], f[1], f[2], f[3]); ctx.stroke();
     });
-    // газон внутри стен
-    ctx.fillStyle = texTile('lawn'); grect(ctx, 2, 2, 30, 30); ctx.fill();
-    // река
+    // сочный ухоженный луг внутри стен
+    ctx.fillStyle = texTile('lawn'); grect(ctx, 0, 0, 42, 42); ctx.fill();
+    // мягкие солнечные пятна на городском газоне для глубины и объёма
+    for (let i = 0; i < 42; i++) {
+      const gx = 1.5 + r() * 39, gy = 1.5 + r() * 39;
+      const p = iso(gx, gy), rr = 70 + r() * 125;
+      const warm = i % 2 === 0;
+      const col = warm ? '168,208,98' : '64,112,44';
+      const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], rr);
+      g.addColorStop(0, 'rgba(' + col + ',' + (warm ? '0.20' : '0.16') + ')');
+      g.addColorStop(1, 'rgba(' + col + ',0)');
+      ctx.save(); ctx.translate(p[0], p[1]); ctx.scale(1, 0.55); ctx.translate(-p[0], -p[1]);
+      ctx.fillStyle = g; ctx.fillRect(p[0] - rr, p[1] - rr, rr * 2, rr * 2);
+      ctx.restore();
+    }
+    // река с песчаной отмелью, зелёной береговой каймой и глубиной
     const pts = []; for (let gy = G0 - 2; gy <= G1 + 2; gy += 0.5) pts.push(iso(riverX(gy), gy));
     const stroke = (w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath(); pts.forEach((p, i) => { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.stroke(); };
-    stroke(150, 'rgba(90,120,60,0.35)'); stroke(122, '#d8c690'); stroke(104, '#4f8ec2'); stroke(80, '#3f7bb3'); stroke(46, '#356aa0');
-    ctx.globalAlpha = 0.5; stroke(108, 'rgba(255,255,255,0)'); ctx.globalAlpha = 1;
-    for (let i = 0; i < 140; i++) { const k = Math.floor(r() * pts.length), p = pts[k]; ctx.strokeStyle = 'rgba(255,255,255,' + (0.1 + r() * 0.2) + ')'; ctx.lineWidth = 1.4; const ox = (r() - 0.5) * 70; ctx.beginPath(); ctx.moveTo(p[0] + ox - 8, p[1] + (r() - 0.5) * 30); ctx.quadraticCurveTo(p[0] + ox, p[1] - 3 + (r() - 0.5) * 30, p[0] + ox + 8, p[1] + (r() - 0.5) * 30); ctx.stroke(); }
-    // дороги: обочина, полотно, колеи
+    stroke(164, 'rgba(66,108,42,0.40)'); stroke(134, '#c7ba88'); stroke(112, '#5998c9'); stroke(86, '#3d7db4'); stroke(48, '#2d6296');
+    for (let i = 0; i < 120; i++) { const k = Math.floor(r() * pts.length), p = pts[k]; ctx.strokeStyle = 'rgba(255,255,255,' + (0.12 + r() * 0.18) + ')'; ctx.lineWidth = 1.4; const ox = (r() - 0.5) * 68; ctx.beginPath(); ctx.moveTo(p[0] + ox - 8, p[1] + (r() - 0.5) * 28); ctx.quadraticCurveTo(p[0] + ox, p[1] - 3 + (r() - 0.5) * 28, p[0] + ox + 8, p[1] + (r() - 0.5) * 28); ctx.stroke(); }
+    // дороги: мягкая травяная обочина, полотно, колеи
     const dirt = texTile('dirt');
-    ROADSEG.forEach((sg) => { ctx.fillStyle = 'rgba(80,65,35,0.32)'; grect(ctx, Math.min(sg[0], sg[2]) - 0.72, Math.min(sg[1], sg[3]) - 0.72, Math.max(sg[0], sg[2]) + 0.72, Math.max(sg[1], sg[3]) + 0.72); ctx.fill(); });
+    ROADSEG.forEach((sg) => { ctx.fillStyle = 'rgba(72,62,34,0.30)'; grect(ctx, Math.min(sg[0], sg[2]) - 0.74, Math.min(sg[1], sg[3]) - 0.74, Math.max(sg[0], sg[2]) + 0.74, Math.max(sg[1], sg[3]) + 0.74); ctx.fill(); });
     ROADSEG.forEach((sg) => { ctx.fillStyle = dirt; grect(ctx, Math.min(sg[0], sg[2]) - 0.56, Math.min(sg[1], sg[3]) - 0.56, Math.max(sg[0], sg[2]) + 0.56, Math.max(sg[1], sg[3]) + 0.56); ctx.fill(); });
     ROADSEG.forEach((sg) => {
       const ax = sg[0] !== sg[2];
@@ -155,146 +163,202 @@
         ctx.strokeStyle = 'rgba(110,85,50,0.22)'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
       });
     });
-    // площадь у ратуши — брусчатка с бордюром
-    ctx.fillStyle = 'rgba(60,55,45,0.4)'; grect(ctx, 12.2, 12.2, 19.8, 19.8); ctx.fill();
-    ctx.fillStyle = texTile('stone'); grect(ctx, 12.4, 12.4, 19.6, 19.6); ctx.fill();
-    ctx.strokeStyle = '#8f887a'; ctx.lineWidth = 3; grect(ctx, 12.4, 12.4, 19.6, 19.6); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1; grect(ctx, 12.6, 12.6, 19.4, 19.4); ctx.stroke();
-    // тень у подножия стен (изнутри)
-    const wallShadow = (x0, y0, x1, y1) => { ctx.fillStyle = 'rgba(30,40,20,0.18)'; grect(ctx, x0, y0, x1, y1); ctx.fill(); };
-    wallShadow(2, 2, 30, 2.9); wallShadow(2, 2, 2.9, 30);
-    // деревья снаружи
-    const prims = [];
-    for (let gx = G0; gx <= G1; gx++) for (let gy = G0; gy <= G1; gy++) {
-      const inside = gx >= 1 && gx <= 31 && gy >= 1 && gy <= 31;
-      if (inside || isRiver(gx, gy) || Math.abs(gx - riverX(gy)) < 2.6) continue;
-      if (ROAD.has(gx + ',' + gy) || (gy >= 15 && gy <= 17 && gx > 30)) continue;
-      if ((gx >= 32 && gx <= 37.5 && ((gy >= 3 && gy <= 9.5) || (gy >= 20 && gy <= 27))) || (gy >= 32 && ((gx >= 8 && gx <= 14) || (gx >= 20 && gx <= 28) || (gx >= -5 && gx <= 0)))) continue;
-      const n = A.hash('t' + gx + ':' + gy) / 4294967296;
-      const dense = Math.sin(gx * 0.23 + 1) * Math.cos(gy * 0.19) > 0.2;
-      if (n < (dense ? 0.5 : 0.08)) {
-        const tx = gx + (n - 0.2) * 0.6, ty = gy + (n * 3 % 1 - 0.5) * 0.6;
-        const kind = n * 10 % 3 < 1.2 ? 'pine' : n * 10 % 3 < 1.5 ? 'birch' : 'round';
-        prims.push({ d: tx + ty, z: 0, draw: function (cx) { const p = iso(tx, ty); A.mapTree(cx, p[0], p[1], 1.15 + n * 0.8, ['#2f6b33', '#3b7d3a', '#447f2f', '#4f8a3a'][Math.floor(n * 40) % 4], kind, A.rnd(A.hash('tr' + tx))); } });
-      }
-    }
-    // задняя стена
-    wallPrims(tier, civColor, 'back').forEach((q) => prims.push(q));
-    A.renderPrims(ctx, prims);
+    // площадь у ратуши — брусчатка с декоративным бордюром
+    ctx.fillStyle = 'rgba(54,48,38,0.42)'; grect(ctx, 17.2, 17.2, 24.8, 24.8); ctx.fill();
+    ctx.fillStyle = texTile('stone'); grect(ctx, 17.4, 17.4, 24.6, 24.6); ctx.fill();
+    ctx.strokeStyle = '#8b8374'; ctx.lineWidth = 3.2; grect(ctx, 17.4, 17.4, 24.6, 24.6); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,245,220,0.30)'; ctx.lineWidth = 1.2; grect(ctx, 17.6, 17.6, 24.4, 24.4); ctx.stroke();
+    // тень у подножия стен (изнутри и снаружи)
+    const wallShadow = (x0, y0, x1, y1, al) => { ctx.fillStyle = 'rgba(24,38,16,' + (al || 0.22) + ')'; grect(ctx, x0, y0, x1, y1); ctx.fill(); };
+    wallShadow(0, 0, 42, 1.15, 0.22); wallShadow(0, 0, 1.15, 42, 0.22);
+    wallShadow(0, 42, 42.9, 43.1, 0.20); wallShadow(42, 0, 43.1, 42.9, 0.20);
     return c;
   }
   /* ---------------------- стены и ворота ---------------------- */
   const CP = A.cityProps;
+  const WALL_TOWERS = [[0, 0], [42, 0], [0, 42], [42, 42], [0, 14], [0, 28], [14, 0], [28, 0], [42, 11], [42, 31], [14, 42], [28, 42]];
+  function wallHeightForTier(tier) { return tier === 0 ? 20 : 20 + tier * 5; }
   function stakeRun(x0, y0, x1, y1, h, col) {
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
     return { d: mx + my, z: 0, draw: function (ctx) {
-      const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / 0.16));
+      const n = Math.max(3, Math.round(Math.hypot(x1 - x0, y1 - y0) / 0.15));
       for (let i = 0; i <= n; i++) {
         const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
         const hh = h + ((i * 37) % 5) - 2;
         const a = A.P(x, y, 0), b = A.P(x, y, hh);
-        ctx.strokeStyle = A.shade(col, -0.25); ctx.lineWidth = 5.2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1] + 3); ctx.stroke();
-        ctx.strokeStyle = A.shade(col, 0.08); ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(a[0] - 1, a[1]); ctx.lineTo(b[0] - 1, b[1] + 3); ctx.stroke();
-        ctx.fillStyle = A.shade(col, 0.28); ctx.beginPath(); ctx.moveTo(b[0] - 2.6, b[1] + 3); ctx.lineTo(b[0], b[1] - 4); ctx.lineTo(b[0] + 2.6, b[1] + 3); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#331f10'; ctx.lineWidth = 6.2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1] + 3); ctx.stroke();
+        ctx.strokeStyle = A.shade(col, -0.18); ctx.lineWidth = 4.6; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1] + 3); ctx.stroke();
+        ctx.strokeStyle = A.shade(col, 0.14); ctx.lineWidth = 2.0; ctx.beginPath(); ctx.moveTo(a[0] - 1, a[1]); ctx.lineTo(b[0] - 1, b[1] + 3); ctx.stroke();
+        ctx.fillStyle = A.shade(col, 0.30); ctx.beginPath(); ctx.moveTo(b[0] - 2.6, b[1] + 3); ctx.lineTo(b[0], b[1] - 4.5); ctx.lineTo(b[0] + 2.6, b[1] + 3); ctx.closePath(); ctx.fill();
       }
-      ctx.strokeStyle = 'rgba(50,30,12,0.7)'; ctx.lineWidth = 2;
-      [h * 0.3, h * 0.72].forEach((z) => { const a = A.P(x0, y0, z), b = A.P(x1, y1, z); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
+      // Перекладины частокола и деревянные укосины
+      ctx.strokeStyle = '#472a14'; ctx.lineWidth = 2.6;
+      [h * 0.28, h * 0.72].forEach((z) => { const a = A.P(x0, y0, z), b = A.P(x1, y1, z); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
     } };
   }
   function woodTower(x, y, h, civ) {
     return { d: x + y, z: 0, draw: function (ctx) {
-      ctx.strokeStyle = '#5d4027'; ctx.lineWidth = 3;
-      [[-0.3, -0.3], [0.3, -0.3], [0.3, 0.3], [-0.3, 0.3]].forEach((c) => { const a = A.P(x + c[0], y + c[1], 0), b = A.P(x + c[0] * 0.8, y + c[1] * 0.8, h); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
-      ctx.lineWidth = 1.4; [[-0.3, 0.3, 0.3, 0.3], [0.3, -0.3, 0.3, 0.3]].forEach((q) => { const a = A.P(x + q[0], y + q[1], 4), b = A.P(x + q[2] * 0.85, y + q[3] * 0.85, h * 0.6); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
-      CP.tbox(x, y, h, 0.7, 0.7, 7, '#8a5a30', { tex: 'plank', plinth: false }).draw(ctx);
-      A.pyramid(x, y, h + 14, 0.86, 0.86, 13, '#7a4a2a').draw(ctx);
-      ctx.strokeStyle = '#3a2416'; ctx.lineWidth = 1.6; [[-0.34, 0.34], [0.34, 0.34], [0.34, -0.34]].forEach((c) => { const a = A.P(x + c[0], y + c[1], h + 7), b = A.P(x + c[0], y + c[1], h + 14); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
+      // Каменное основание деревянной сторожевой башни
+      CP.tbox(x, y, 0, 0.92, 0.92, 5, '#8a8274', { tex: 'stone', plinth: false }).draw(ctx);
+      ctx.strokeStyle = '#4f321b'; ctx.lineWidth = 3.4;
+      [[-0.36, -0.36], [0.36, -0.36], [0.36, 0.36], [-0.36, 0.36]].forEach((c) => { const a = A.P(x + c[0], y + c[1], 4), b = A.P(x + c[0] * 0.85, y + c[1] * 0.85, h); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
+      ctx.lineWidth = 1.6;
+      [[-0.36, 0.36, 0.36, 0.36], [0.36, -0.36, 0.36, 0.36]].forEach((q) => {
+        const a = A.P(x + q[0], y + q[1], 6), b = A.P(x + q[2] * 0.85, y + q[3] * 0.85, h * 0.72);
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      });
+      // Боевая площадка с бруствером и шатровой крышей
+      CP.tbox(x, y, h, 0.92, 0.92, 9, '#8c5a30', { tex: 'plank', plinth: false }).draw(ctx);
+      A.pyramid(x, y, h + 16, 1.12, 1.12, 16, A.shade(civ, -0.15), { tip: '#d8aa3c' }).draw(ctx);
+      ctx.strokeStyle = '#362111'; ctx.lineWidth = 1.8;
+      [[-0.42, 0.42], [0.42, 0.42], [0.42, -0.42]].forEach((c) => { const a = A.P(x + c[0], y + c[1], h + 9), b = A.P(x + c[0], y + c[1], h + 16); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
     } };
   }
   function stoneTower(x, y, h, tier, civ, r) {
-    const col = tier === 2 ? '#d8d0c0' : '#a7a092';
-    const out = [CP.ttower(x, y, 0, r || 0.46, h, col, { battle: false, win: true }), A.cone(x, y, h, (r || 0.46) + 0.1, 20 + tier * 4, A.shade(civ, -0.1), { tip: tier === 2 ? '#ffd54a' : null })];
-    out[1].d = out[0].d; out[1].z = 50;
+    const rad = r || 0.60;
+    const col = tier === 2 ? '#cfc5b2' : '#a1998a';
+    const baseCol = tier === 2 ? '#a59b88' : '#7f786a';
+    const roofCol = tier === 2 ? A.shade(civ, -0.06) : A.shade(civ, -0.15);
+    const out = [
+      // Массивный цоколь бастиона с тёмным каменным фундаментом
+      { d: x + y - 0.01, z: 0, draw: function (ctx) {
+        CP.ttower(x, y, 0, rad * 1.20, 9.5, baseCol, { battle: false, win: false }).draw(ctx);
+        CP.ttower(x, y, 8.5, rad, h - 8.5, col, { battle: false, win: true }).draw(ctx);
+        // Выступающий пояс-машикули с зубцами под крышей
+        CP.ttower(x, y, h - 4.5, rad * 1.18, 6.2, A.shade(col, 0.11), { battle: true, win: false }).draw(ctx);
+        if (tier >= 2) {
+          const c = A.P(x, y, h - 4.5);
+          ctx.strokeStyle = '#e5b942'; ctx.lineWidth = 2.0;
+          ctx.beginPath(); ctx.ellipse(c[0], c[1] + 2, rad * 38, rad * 17, 0, 0.15, Math.PI - 0.15); ctx.stroke();
+        }
+      } },
+      A.cone(x, y, h + 1.8, rad * 1.28, 26 + tier * 5, roofCol, { tip: '#ffd966' })
+    ];
+    out[1].d = x + y + 0.01; out[1].z = 55;
     return out;
   }
   function wallPrims(tier, civ, part) {
     const out = [];
-    const L = 2, R = 30;
+    const L = 0, R = 42;
     const isFront = (x, y) => x >= R - 0.01 || y >= R - 0.01;
     const want = (x, y) => (part === 'front') === isFront(x, y);
-    const H = tier === 0 ? 17 : 15 + tier * 4;
-    const col = tier === 2 ? '#d8d0c0' : '#a7a092';
-    const seg = (x0, y0, x1, y1) => {
+    const H = wallHeightForTier(tier);
+    const col = tier === 2 ? '#cec4b0' : '#a1998a';
+    const trimCol = tier === 2 ? '#e0b33e' : '#787163';
+    const seg = (x0, y0, x1, y1, idx) => {
       const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
       if (!want(mx, my)) return;
       if (tier === 0) out.push(stakeRun(x0, y0, x1, y1, H, '#8a5a30'));
       else {
         const ax = y0 === y1;
-        const b = CP.tbox(mx, my, 0, ax ? Math.abs(x1 - x0) + 0.02 : 0.5, ax ? 0.5 : Math.abs(y1 - y0) + 0.02, H, col, { tex: 'stone', battle: true, plinth: false, top: A.shade(col, 0.15), trim: tier === 2 ? '#d4a017' : null });
+        const w = ax ? Math.abs(x1 - x0) + 0.03 : 0.68;
+        const d = ax ? 0.68 : Math.abs(y1 - y0) + 0.03;
+        const b = CP.tbox(mx, my, 0, w, d, H, col, { tex: 'stone', battle: true, plinth: true, top: A.shade(col, 0.15), trim: trimCol });
         out.push(b);
+        // Каменные контрфорсы и бойницы через каждые 3 секции
+        if (idx % 3 === 1) {
+          out.push({ d: mx + my + 0.02, z: 2, draw: function (ctx) {
+            const bw = ax ? 0.24 : 0.78, bd = ax ? 0.78 : 0.24;
+            CP.tbox(mx, my, 0, bw, bd, H - 3, A.shade(col, -0.06), { tex: 'stone', plinth: false }).draw(ctx);
+            // Узкая бойница в стене
+            const ap = ax ? A.P(mx + 0.36, my + 0.33, H * 0.56) : A.P(mx + 0.33, my + 0.36, H * 0.56);
+            ctx.fillStyle = '#251c14'; ctx.fillRect(ap[0] - 1.1, ap[1] - 3.6, 2.2, 7.0);
+          } });
+        }
+        // Настенные гербовые знамёна на передних стенах (T1/T2)
+        if (part === 'front' && idx % 6 === 3) {
+          out.push({ d: mx + my + 0.05, z: 4, draw: function (ctx) {
+            const bx = ax ? mx : mx + 0.36, by = ax ? my + 0.36 : my;
+            const p = A.P(bx, by, H - 3);
+            ctx.fillStyle = civ; ctx.strokeStyle = '#e5b942'; ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.moveTo(p[0] - 4.5, p[1]); ctx.lineTo(p[0] + 4.5, p[1]);
+            ctx.lineTo(p[0] + 4.5, p[1] + 12); ctx.lineTo(p[0], p[1] + 15.5); ctx.lineTo(p[0] - 4.5, p[1] + 12);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          } });
+        }
       }
     };
     for (let i = L; i < R; i++) {
-      seg(i, L, i + 1, L); seg(L, i, L, i + 1);
-      seg(i, R, i + 1, R);
-      if (!(i >= 15 && i <= 16)) seg(R, i, R, i + 1);
+      seg(i, L, i + 1, L, i); seg(L, i, L, i + 1, i);
+      seg(i, R, i + 1, R, i);
+      if (!(i >= 20 && i <= 21)) seg(R, i, R, i + 1, i);
     }
-    const towers = [[L, L], [R, L], [L, R], [R, R], [L, 9], [L, 23], [9, L], [23, L], [R, 9], [R, 23], [9, R], [23, R]];
-    towers.forEach((t) => {
+    WALL_TOWERS.forEach((t) => {
       if (!want(t[0], t[1])) return;
-      if (tier === 0) out.push(woodTower(t[0], t[1], 26, civ));
-      else stoneTower(t[0], t[1], H + 14, tier, civ).forEach((q) => out.push(q));
+      if (tier === 0) out.push(woodTower(t[0], t[1], 29, civ));
+      else stoneTower(t[0], t[1], H + 18, tier, civ).forEach((q) => out.push(q));
     });
     if (part === 'front') gatePrims(tier, civ, H).forEach((q) => out.push(q));
     return out;
   }
-  // надвратная башня: две башни, арка с решёткой, открытые створки, знамя
+  // парадная надвратная крепость-барбакан: две мощные башни, сводчатая арка, решётка, герб и створки
   function gatePrims(tier, civ, H) {
     const out = [];
-    const x = 30;
+    const x = 42, cy = 21;
     if (tier === 0) {
-      out.push(woodTower(x, 14.6, 30, civ), woodTower(x, 17.4, 30, civ));
-      out.push({ d: x + 16 + 0.2, z: 30, draw: function (ctx) {
-        CP.tbox(x, 16, 24, 0.5, 2.1, 6, '#8a5a30', { tex: 'plank', plinth: false }).draw(ctx);
-        doors(ctx, x, 24, '#7a4a22');
-        bannerAt(ctx, x + 0.26, 16, 22, civ);
+      out.push(woodTower(x, cy - 1.5, 34, civ), woodTower(x, cy + 1.5, 34, civ));
+      out.push({ d: x + cy + 0.25, z: 32, draw: function (ctx) {
+        CP.tbox(x, cy, 26, 0.65, 2.3, 8, '#8a5a30', { tex: 'plank', plinth: false }).draw(ctx);
+        doors(ctx, x, cy, 26, '#7a4a22');
+        bannerAt(ctx, x + 0.34, cy, 25, civ);
       } });
       return out;
     }
-    const col = tier === 2 ? '#d8d0c0' : '#a7a092';
-    stoneTower(x, 14.5, H + 22, tier, civ, 0.56).forEach((q) => out.push(q));
-    stoneTower(x, 17.5, H + 22, tier, civ, 0.56).forEach((q) => out.push(q));
-    out.push({ d: x + 16 + 0.3, z: 40, draw: function (ctx) {
-      CP.tbox(x, 16, H - 2, 0.7, 2.1, 12, col, { tex: 'stone', battle: true, plinth: false, trim: tier === 2 ? '#d4a017' : null }).draw(ctx);
-      // свод арки
-      const pt = (a, z) => [x + 0.351, 16 + a, z];
-      const arc = []; for (let i = 0; i <= 12; i++) { const k = Math.PI * i / 12; arc.push(pt(Math.cos(k) * 0.95, H - 2 + Math.sin(k) * 6)); }
-      CP.poly(ctx, [pt(0.95, H - 2), pt(1.05, H - 2), pt(1.05, H + 7)].concat(arc.reverse()).concat([pt(-1.05, H + 7), pt(-1.05, H - 2), pt(-0.95, H - 2)]), A.shade(col, -0.1));
-      // решётка
-      ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 1.4;
-      for (let k = -0.8; k <= 0.8; k += 0.2) { const a = A.P(x + 0.36, 16 + k, H + 4), b = A.P(x + 0.36, 16 + k, H - 3); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); const tip = A.P(x + 0.36, 16 + k, H - 5); ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(tip[0], tip[1]); ctx.stroke(); }
-      const hb = A.P(x + 0.36, 15.1, H + 1), hc = A.P(x + 0.36, 16.9, H + 1); ctx.beginPath(); ctx.moveTo(hb[0], hb[1]); ctx.lineTo(hc[0], hc[1]); ctx.stroke();
-      doors(ctx, x, H - 2, '#6a4420');
-      bannerAt(ctx, x + 0.36, 16, H + 9, civ);
-      // факелы
-      [15.05, 16.95].forEach((y) => { const p = A.P(x + 0.4, y, H - 6); ctx.fillStyle = '#3a2416'; ctx.fillRect(p[0] - 1, p[1] - 4, 2, 8); ctx.fillStyle = '#ffb040'; ctx.beginPath(); ctx.ellipse(p[0], p[1] - 6, 2.4, 3.6, 0, 0, 7); ctx.fill(); });
+    const col = tier === 2 ? '#d4cab6' : '#a49c8d';
+    stoneTower(x, cy - 1.65, H + 30, tier, civ, 0.74).forEach((q) => out.push(q));
+    stoneTower(x, cy + 1.65, H + 30, tier, civ, 0.74).forEach((q) => out.push(q));
+    out.push({ d: x + cy + 0.35, z: 42, draw: function (ctx) {
+      // Надвратный барбакан с зубцами и золотым карнизом
+      CP.tbox(x, cy, H - 1, 0.92, 2.35, 16, col, { tex: 'stone', battle: true, plinth: false, trim: tier === 2 ? '#e5b942' : '#787163' }).draw(ctx);
+      // Каменный свод арки с замковым камнем
+      const pt = (a, z) => [x + 0.445, cy + a, z];
+      const arc = [];
+      for (let i = 0; i <= 14; i++) { const k = Math.PI * i / 14; arc.push(pt(Math.cos(k) * 1.02, H - 1 + Math.sin(k) * 7.5)); }
+      CP.poly(ctx, [pt(1.02, H - 1), pt(1.18, H - 1), pt(1.18, H + 9)].concat(arc.reverse()).concat([pt(-1.18, H + 9), pt(-1.18, H - 1), pt(-1.02, H - 1)]), A.shade(col, -0.10));
+      // Кованая железная решётка-герса с зубьями
+      ctx.strokeStyle = '#252629'; ctx.lineWidth = 1.6;
+      for (let k = -0.88; k <= 0.88; k += 0.22) {
+        const a = A.P(x + 0.45, cy + k, H + 6), b = A.P(x + 0.45, cy + k, H - 3);
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+        const tip = A.P(x + 0.45, cy + k, H - 5.5);
+        ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(tip[0], tip[1]); ctx.stroke();
+      }
+      [H + 3, H - 0.5].forEach((hz) => {
+        const hb = A.P(x + 0.45, cy - 0.96, hz), hc = A.P(x + 0.45, cy + 0.96, hz);
+        ctx.beginPath(); ctx.moveTo(hb[0], hb[1]); ctx.lineTo(hc[0], hc[1]); ctx.stroke();
+      });
+      doors(ctx, x, cy, H - 1, '#68411f');
+      // Гербовый щит и парадное знамя над воротами
+      bannerAt(ctx, x + 0.46, cy, H + 12, civ);
+      // Кронштейны для анимированных факелов по бокам арки
+      [cy - 1.05, cy + 1.05].forEach((y) => {
+        const p = A.P(x + 0.50, y, H - 6);
+        ctx.fillStyle = '#3a2416'; ctx.fillRect(p[0] - 1.4, p[1] - 4, 2.8, 9);
+      });
     } });
     return out;
   }
-  function doors(ctx, x, h, col) {
-    // створки распахнуты внутрь (к городу): видны вдоль боковых стен прохода
-    [[15.05, -1], [16.95, 1]].forEach((d) => {
+  function doors(ctx, x, cy, h, col) {
+    [[cy - 1.0, -1], [cy + 1.0, 1]].forEach((d) => {
       const y = d[0];
-      CP.poly(ctx, [[x + 0.35, y, 0], [x - 0.35, y - d[1] * 0.05, 0], [x - 0.35, y - d[1] * 0.05, h - 2], [x + 0.35, y, h - 2]], A.shade(col, d[1] > 0 ? -0.2 : 0.05));
-      ctx.strokeStyle = 'rgba(30,20,10,0.6)'; ctx.lineWidth = 0.8;
-      for (let k = 0.2; k < 0.7; k += 0.17) { const a = A.P(x + 0.35 - k, y, 0), b = A.P(x + 0.35 - k, y, h - 2); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+      CP.poly(ctx, [[x + 0.42, y, 0], [x - 0.38, y - d[1] * 0.05, 0], [x - 0.38, y - d[1] * 0.05, h - 2], [x + 0.42, y, h - 2]], A.shade(col, d[1] > 0 ? -0.2 : 0.05));
+      ctx.strokeStyle = 'rgba(28,18,10,0.65)'; ctx.lineWidth = 0.9;
+      for (let k = 0.18; k < 0.72; k += 0.16) { const a = A.P(x + 0.40 - k, y, 0), b = A.P(x + 0.40 - k, y, h - 2); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
     });
   }
   function bannerAt(ctx, x, y, z, civ) {
-    const a = A.P(x, y - 0.3, z), b = A.P(x, y + 0.3, z);
-    ctx.fillStyle = civ; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(b[0], b[1] + 22); ctx.lineTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 28); ctx.lineTo(a[0], a[1] + 22); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#d4a017'; ctx.lineWidth = 1.2; ctx.stroke();
-    A.sym(ctx, 'crown', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 11, 11, '#f3d27a');
+    const a = A.P(x, y - 0.34, z), b = A.P(x, y + 0.34, z);
+    ctx.fillStyle = civ; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(b[0], b[1] + 24); ctx.lineTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 31); ctx.lineTo(a[0], a[1] + 24); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#e5b942'; ctx.lineWidth = 1.4; ctx.stroke();
+    A.sym(ctx, 'crown', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 12, 12, '#ffe182');
+  }
+  function buildWallBack(tier, civColor) {
+    const c = document.createElement('canvas'); c.width = CW; c.height = CH;
+    const ctx = c.getContext('2d');
+    ctx.translate(ORX, ORY);
+    A.renderPrims(ctx, wallPrims(tier, civColor, 'back'));
+    return c;
   }
   function buildWallFront(tier, civColor) {
     const c = document.createElement('canvas'); c.width = CW; c.height = CH;
@@ -303,71 +367,208 @@
     A.renderPrims(ctx, wallPrims(tier, civColor, 'front'));
     return c;
   }
+
+  // Живые анимации поверх стен: факелы на воротах и развевающиеся вымпелы на башнях
+  function drawWallAnimations(ctx, tier, civColor, t, vis) {
+    const H = wallHeightForTier(tier);
+    const towerTopZ = tier === 0 ? 61 : H + 46 + tier * 5;
+    WALL_TOWERS.forEach((tw, idx) => {
+      if (!vis(tw[0], tw[1])) return;
+      const p = A.P(tw[0], tw[1], towerTopZ);
+      A.drawFlag(ctx, p[0], p[1], 0.94, civColor, t, idx * 1.7 + 0.5);
+    });
+    // Вымпелы на двух башнях главных ворот
+    const gateTopZ = tier === 0 ? 66 : H + 58 + tier * 5;
+    [[42, 19.35], [42, 22.65]].forEach((gt, idx) => {
+      if (!vis(gt[0], gt[1])) return;
+      const p = A.P(gt[0], gt[1], gateTopZ);
+      A.drawFlag(ctx, p[0], p[1], 1.08, civColor, t, 20 + idx * 1.9);
+    });
+    // Мерцающие факелы по бокам арки ворот
+    if (tier >= 1 && vis(42, 21)) {
+      [19.95, 22.05].forEach((gy, idx) => {
+        const p = A.P(42.50, gy, H - 6);
+        const fl = 6.5 + Math.sin(t * 11.2 + idx * 2.4) * 2.0;
+        const sway = Math.sin(t * 8.1 + idx * 1.7) * 1.3;
+        const gr = ctx.createRadialGradient(p[0], p[1] - 6, 0, p[0], p[1] - 6, 17);
+        gr.addColorStop(0, 'rgba(255,185,65,0.52)');
+        gr.addColorStop(1, 'rgba(255,110,20,0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath(); ctx.arc(p[0], p[1] - 6, 17, 0, 7); ctx.fill();
+        ctx.fillStyle = '#ff8b20';
+        ctx.beginPath(); ctx.moveTo(p[0] - 2.6, p[1] - 3); ctx.quadraticCurveTo(p[0] + sway, p[1] - 3 - fl * 1.5, p[0] + 2.6, p[1] - 3); ctx.fill();
+        ctx.fillStyle = '#ffec84';
+        ctx.beginPath(); ctx.moveTo(p[0] - 1.3, p[1] - 3); ctx.quadraticCurveTo(p[0] + sway * 0.5, p[1] - 3 - fl * 0.9, p[0] + 1.3, p[1] - 3); ctx.fill();
+      });
+    }
+  }
+
+  /* ---------------------- живые крупные деревья и травы ---------------------- */
+  // Внутренние парковые деревья — БЕЗ некликабельных жилых домиков, с безопасным экранным и тайловым отступом от всех 39 слотов
   function insideTrees() {
     const out = [];
+    const slotBoxes = [];
+    for (const t in SLOTS) {
+      const list = Array.isArray(SLOTS[t][0]) ? SLOTS[t] : [SLOTS[t]];
+      const pad = Math.max(2.45, sizeOf(t) * 0.5 + 1.85);
+      const bh = (HEIGHT[t] || 65) + 18;
+      const bw = Math.max(58, sizeOf(t) * 20 + 22);
+      for (const q of list) {
+        const bp = iso(q[0], q[1]);
+        slotBoxes.push({ gx: q[0], gy: q[1], pad: pad, x0: bp[0] - bw, x1: bp[0] + bw, y0: bp[1] - bh, y1: bp[1] + 40 });
+      }
+    }
     const occupied = (gx, gy) => {
-      if (ROAD.has(Math.round(gx) + ',' + Math.round(gy))) return true;
-      for (const t in SLOTS) {
-        const list = Array.isArray(SLOTS[t][0]) ? SLOTS[t] : [SLOTS[t]];
-        const s = sizeOf(t) / 2 + 1.0;
-        for (const q of list) if (Math.abs(q[0] - gx) < s && Math.abs(q[1] - gy) < s) return true;
+      if (gx < 2.0 || gx > 40.0 || gy < 2.0 || gy > 40.0) return true;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          if (ROAD.has(Math.round(gx + dx) + ',' + Math.round(gy + dy))) return true;
+        }
+      }
+      // Площадь вокруг Ратуши должна оставаться открытой
+      if (gx >= 15.8 && gx <= 26.2 && gy >= 15.8 && gy <= 26.2) return true;
+      const tp = iso(gx, gy);
+      const tx0 = tp[0] - 48, tx1 = tp[0] + 48, ty0 = tp[1] - 130, ty1 = tp[1] + 10;
+      for (let i = 0; i < slotBoxes.length; i++) {
+        const sb = slotBoxes[i];
+        if (Math.hypot(sb.gx - gx, sb.gy - gy) < sb.pad) return true;
+        // Крона крупного дерева не должна перекрывать ни одно здание или его табличку в экранных координатах
+        if (tx1 > sb.x0 && tx0 < sb.x1 && ty1 > sb.y0 && ty0 < sb.y1) return true;
       }
       return false;
     };
-    const nearRoad = (gx, gy) => ROAD.has((gx + 1) + ',' + gy) || ROAD.has((gx - 1) + ',' + gy) || ROAD.has(gx + ',' + (gy + 1)) || ROAD.has(gx + ',' + (gy - 1));
     const taken = [];
-    for (let gx = 3; gx < 30; gx++) for (let gy = 3; gy < 30; gy++) {
-      const n = A.hash('in' + gx + ':' + gy) / 4294967296;
-      if (occupied(gx, gy)) continue;
-      if (taken.some((q) => Math.abs(q[0] - gx) < 1.2 && Math.abs(q[1] - gy) < 1.2)) continue;
-      if (nearRoad(gx, gy) && n < 0.55) {
-        out.push({ x: gx, y: gy, cottage: Math.floor(n * 40) % 4, axis: ROAD.has((gx + 1) + ',' + gy) || ROAD.has((gx - 1) + ',' + gy) ? 'y' : 'x' });
-        taken.push([gx, gy]);
-        continue;
+    for (let gx = 2.2; gx <= 39.8; gx += 1.4) {
+      for (let gy = 2.2; gy <= 39.8; gy += 1.4) {
+        const h = A.hash('parktree_v3_' + gx + ':' + gy);
+        const n = h / 4294967296;
+        if (n > 0.72) continue;
+        const x = gx + ((h % 100) / 100 - 0.5) * 0.65;
+        const y = gy + (((h >>> 8) % 100) / 100 - 0.5) * 0.65;
+        if (occupied(x, y)) continue;
+        if (taken.some((q) => Math.hypot(q[0] - x, q[1] - y) < 3.2)) continue;
+        const kPick = (h >>> 16) % 100;
+        const kind = kPick < 46 ? 'oak' : kPick < 70 ? 'pine' : kPick < 88 ? 'birch' : 'blossom';
+        out.push({
+          x: x, y: y,
+          kind: kind,
+          variant: (h >>> 24) % 3,
+          s: 0.86 + (n / 0.72) * 0.22,
+          seed: h % 1000
+        });
+        taken.push([x, y]);
       }
-      if (n > 0.2) continue;
-      const x = gx + (n * 7 % 1 - 0.5) * 0.5, y = gy + (n * 13 % 1 - 0.5) * 0.5;
-      out.push({ x: x, y: y, kind: n < 0.09 ? 'pine' : 'round', s: 0.6 + n * 2 });
     }
     return out;
   }
-  const cottageSprites = {};
-  function cottageSprite(v, axis) {
-    const k = v + axis;
-    if (cottageSprites[k]) return cottageSprites[k];
-    const c = document.createElement('canvas'); c.width = 140; c.height = 130;
-    const ctx = c.getContext('2d'); ctx.translate(70, 95);
-    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.ellipse(4, 3, 30, 13, 0, 0, 7); ctx.fill();
-    const CP = A.cityProps;
-    const walls = ['#e3d6bb', '#cdb48a', '#efe6d2', '#c9c2b4'][v];
-    const roofs = ['#9c5b33', '#b08a48', '#7a4a2a', '#5e6e7e'][v];
-    const tex = ['timber', 'plank', 'timber', 'stone'][v];
-    const rtex = ['tile', 'thatch', 'shingle', 'tile'][v];
-    const w = axis === 'x' ? 0.8 : 0.62, d = axis === 'x' ? 0.62 : 0.8;
-    const prims = [
-      CP.tbox(0, 0, 0, w, d, 12, walls, { tex: tex, plinth: false, win: { n: 1, nx: 1, hh: 4.5, shutter: ['#5f7f3a', '#8a3b2f', '#3f5f8a', '#6d4c2f'][v], flowers: v === 2, ww: 0.06 }, door: { fc: axis === 'x' ? 'x' : 'y', pos: 0.3, ww: 0.07, hh: 8, col: '#5a3b22' } }),
-      CP.tgable(0, 0, 12, w, d, 9, roofs, axis, { tex: rtex })
-    ];
-    if (v !== 1) prims.push(A.box(-0.18, -0.14, 17, 0.11, 0.11, 9, '#7a6f66', { top: '#2a2420' }));
-    if (v === 0) prims.push(CP.barrel(w / 2 + 0.12, d / 2 - 0.05));
-    if (v === 1) prims.push(CP.logpile(-w / 2 - 0.05, d / 2 + 0.12, 2, axis === 'x' ? 'x' : 'y'));
-    if (v === 2) prims.push(CP.flowerbed(0.1, d / 2 + 0.12, 0.4, 0.12));
-    if (v === 3) prims.push(CP.crate(w / 2 + 0.1, 0.1));
-    A.renderPrims(ctx, prims);
-    cottageSprites[k] = { canvas: c, ox: 70, oy: 95 };
-    return cottageSprites[k];
+
+  // Крупные живые рощи и леса за стенами города и вдоль реки
+  function outsideTrees() {
+    const back = [], front = [];
+    const taken = [];
+    for (let gx = G0 + 1; gx <= G1 - 1; gx += 1.5) {
+      for (let gy = G0 + 1; gy <= G1 - 1; gy += 1.5) {
+        const inside = gx >= -1.4 && gx <= 43.4 && gy >= -1.4 && gy <= 43.4;
+        if (inside || isRiver(gx, gy) || Math.abs(gx - riverX(gy)) < 2.5) continue;
+        if (ROAD.has(Math.round(gx) + ',' + Math.round(gy)) || (gy >= 18.0 && gy <= 24.4 && gx > 41.2)) continue;
+        if ((gx >= 43.8 && gx <= 49.8 && ((gy >= 3.2 && gy <= 13.2) || (gy >= 24.2 && gy <= 34.8))) || (gy >= 43.8 && ((gx >= 9.2 && gx <= 18.8) || (gx >= 24.2 && gx <= 35.8) || (gx >= -3.8 && gx <= 4.8)))) continue;
+        const h = A.hash('outtree_v2_' + gx + ':' + gy);
+        const n = h / 4294967296;
+        const grove = Math.sin(gx * 0.21 + 0.9) * Math.cos(gy * 0.18) > -0.05;
+        if (n > (grove ? 0.58 : 0.22)) continue;
+        const tx = gx + ((h % 100) / 100 - 0.5) * 0.9;
+        const ty = gy + (((h >>> 8) % 100) / 100 - 0.5) * 0.9;
+        if (taken.some((q) => Math.hypot(q[0] - tx, q[1] - ty) < 2.35)) continue;
+        const kPick = (h >>> 16) % 100;
+        const kind = kPick < 44 ? 'oak' : kPick < 78 ? 'pine' : kPick < 93 ? 'birch' : 'blossom';
+        const tr = {
+          x: tx, y: ty,
+          kind: kind,
+          variant: (h >>> 24) % 3,
+          s: 0.92 + ((h >>> 4) % 30) * 0.011,
+          seed: h % 1000
+        };
+        taken.push([tx, ty]);
+        if (tx > 42.2 || ty > 42.2) front.push(tr);
+        else back.push(tr);
+      }
+    }
+    back.sort((a, b) => (a.x + a.y) - (b.x + b.y));
+    front.sort((a, b) => (a.x + a.y) - (b.x + b.y));
+    return { back: back, front: front };
   }
+
+  // Солнечные блики на реке и живые колышущиеся пучки луговой травы
+  function buildMeadowAccents() {
+    const tufts = [], shimmers = [];
+    for (let gy = G0; gy <= G1; gy += 1.4) {
+      const rx = riverX(gy);
+      shimmers.push({ x: rx + ((A.hash('sh' + gy) % 100) / 100 - 0.5) * 1.2, y: gy, idx: shimmers.length });
+    }
+    for (let gx = 1; gx <= 41; gx += 3) {
+      for (let gy = 1; gy <= 41; gy += 3) {
+        if (ROAD.has(gx + ',' + gy) || (gx >= 17 && gx <= 25 && gy >= 17 && gy <= 25)) continue;
+        const h = A.hash('tuft_' + gx + ':' + gy);
+        if ((h % 100) > 36) continue;
+        tufts.push({
+          x: gx + ((h % 50) / 50 - 0.5) * 1.6,
+          y: gy + (((h >>> 8) % 50) / 50 - 0.5) * 1.6,
+          flower: (h >>> 16) % 5 === 0 ? ['#fff8e0', '#ffe060', '#f4a2b8'][h % 3] : null
+        });
+      }
+    }
+    return { tufts: tufts, shimmers: shimmers };
+  }
+
   let TREES = null;
-  const treeSprites = {};
-  function treeSprite(kind, sKey) {
-    const k = kind + sKey;
-    if (treeSprites[k]) return treeSprites[k];
-    const c = document.createElement('canvas'); c.width = 120; c.height = 140;
-    const ctx = c.getContext('2d'); ctx.translate(60, 110);
-    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.ellipse(4, 3, 16, 7, 0, 0, 7); ctx.fill();
-    A.renderPrims(ctx, A.tree(0, 0, 0, sKey / 10, kind === 'pine' ? '#2f6b33' : '#4c8a3a', kind));
-    treeSprites[k] = { canvas: c, ox: 60, oy: 110 };
-    return treeSprites[k];
+  let OUT_TREES = null;
+  let MEADOW_ACCENTS = null;
+  function drawTreeItem(ctx, tr, t) {
+    const p = iso(tr.x, tr.y);
+    const low = !!(window.G && window.G.lowGfx);
+    if (window.NatureArt && window.NatureArt.drawAnimatedTree) {
+      window.NatureArt.drawAnimatedTree(ctx, p[0], p[1], tr, t, low);
+      return;
+    }
+    A.mapTree(ctx, p[0], p[1], 1.6 * (tr.s || 1), '#3f8433', tr.kind === 'pine' ? 'pine' : 'round', A.rnd(tr.seed || 1));
+  }
+  function drawAnimatedMeadow(ctx, t, vis) {
+    if (!MEADOW_ACCENTS || !window.NatureArt) return;
+    const low = !!(window.G && window.G.lowGfx);
+    if (low) return;
+    // Живые блики на воде реки
+    MEADOW_ACCENTS.shimmers.forEach((sh) => {
+      if (!vis(sh.x, sh.y)) return;
+      const p = iso(sh.x, sh.y);
+      const w = window.NatureArt.computeWaterShimmer(sh.idx, t);
+      ctx.strokeStyle = 'rgba(230,248,255,' + w.alpha.toFixed(3) + ')';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(p[0] + w.offset - w.len * 0.5, p[1]);
+      ctx.quadraticCurveTo(p[0] + w.offset, p[1] - 2.2, p[0] + w.offset + w.len * 0.5, p[1]);
+      ctx.stroke();
+    });
+    // Живые колышущиеся пучки травы и полевых цветов внутри луга
+    if (City.cam.z > 0.42) {
+      MEADOW_ACCENTS.tufts.forEach((tf) => {
+        if (!vis(tf.x, tf.y)) return;
+        const p = iso(tf.x, tf.y);
+        const sw = window.NatureArt.computeGrassSway(tf.x, tf.y, t);
+        ctx.strokeStyle = 'rgba(58,108,34,0.68)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(p[0] - 2.5, p[1]); ctx.quadraticCurveTo(p[0] - 3 + sw * 0.4, p[1] - 4, p[0] - 4 + sw, p[1] - 7.5);
+        ctx.moveTo(p[0], p[1]); ctx.quadraticCurveTo(p[0] + sw * 0.5, p[1] - 5, p[0] + sw * 1.1, p[1] - 9.0);
+        ctx.moveTo(p[0] + 2.5, p[1]); ctx.quadraticCurveTo(p[0] + 3 + sw * 0.4, p[1] - 4, p[0] + 4 + sw, p[1] - 7.0);
+        ctx.stroke();
+        if (tf.flower) {
+          ctx.fillStyle = tf.flower;
+          ctx.beginPath();
+          ctx.arc(p[0] + sw * 1.1, p[1] - 9.2, 1.8, 0, 7);
+          ctx.fill();
+        }
+      });
+    }
   }
 
   /* ---------------------- состояние ---------------------- */
@@ -414,21 +615,30 @@
     const civColor = D.CIVS[st.civ].color;
     if (!City.ground || City.wallTier !== tier || City.civColor !== civColor) {
       City.ground = buildGround(tier, civColor);
+      City.wallBack = buildWallBack(tier, civColor);
       City.wallFront = buildWallFront(tier, civColor);
       City.wallTier = tier; City.civColor = civColor;
       TREES = insideTrees();
+      OUT_TREES = outsideTrees();
+      MEADOW_ACCENTS = buildMeadowAccents();
     }
     const dt = Math.max(0, Math.min(0.1, t - (City._t || t)));
     City._t = t;
     const c = City.cam;
-    ctx.fillStyle = '#5f8a40'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#5a8a3a'; ctx.fillRect(0, 0, W, H);
     ctx.save();
     ctx.translate(W / 2, H / 2); ctx.scale(c.z, c.z); ctx.translate(-c.x, -c.y);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(City.ground, -ORX, -ORY);
     // видимая область (в мировых пикселях) — для отсечения
-    const vx0 = c.x - W / 2 / c.z - 160, vx1 = c.x + W / 2 / c.z + 160, vy0 = c.y - H / 2 / c.z - 60, vy1 = c.y + H / 2 / c.z + 260;
+    const vx0 = c.x - W / 2 / c.z - 220, vx1 = c.x + W / 2 / c.z + 220, vy0 = c.y - H / 2 / c.z - 90, vy1 = c.y + H / 2 / c.z + 300;
     const vis = (gx, gy) => { const p = iso(gx, gy); return p[0] > vx0 && p[0] < vx1 && p[1] > vy0 && p[1] < vy1; };
+    drawAnimatedMeadow(ctx, t, vis);
+    // крупные анимированные рощи за задними стенами и вдоль реки (строго за задней стеной)
+    if (OUT_TREES && OUT_TREES.back) {
+      OUT_TREES.back.forEach((tr) => { if (vis(tr.x, tr.y)) drawTreeItem(ctx, tr, t); });
+    }
+    ctx.drawImage(City.wallBack, -ORX, -ORY);
     const env = { P: A.P, spark: addSpark };
     // список объектов с глубиной
     const items = [], late = [];
@@ -440,7 +650,7 @@
     TREES.forEach((tr) => { if (vis(tr.x, tr.y)) items.push({ d: tr.x + tr.y, tree: tr }); });
     // прохожие, патрули, повозки
     updateWalkers(dt, t);
-    City.walkers.forEach((wk) => walkerItems(wk).forEach((it) => { if (!vis(it.x, it.y)) return; (it.x > 30.4 || it.y > 30.4 ? late : items).push(it); }));
+    City.walkers.forEach((wk) => walkerItems(wk).forEach((it) => { if (!vis(it.x, it.y)) return; (it.x > 42.4 || it.y > 42.4 ? late : items).push(it); }));
     // куры у ферм
     list.forEach((b) => {
       if (b.t !== 'farm' || b.empty || !b.l) return;
@@ -454,16 +664,8 @@
     });
     items.sort((a, b) => a.d - b.d);
     for (const it of items) {
-      if (it.tree && it.tree.cottage != null) {
-        const p = iso(it.tree.x, it.tree.y);
-        const spr = cottageSprite(it.tree.cottage, it.tree.axis);
-        ctx.drawImage(spr.canvas, p[0] - spr.ox, p[1] - spr.oy);
-        continue;
-      }
       if (it.tree) {
-        const p = iso(it.tree.x, it.tree.y);
-        const spr = treeSprite(it.tree.kind, Math.round(it.tree.s * 10));
-        ctx.drawImage(spr.canvas, p[0] - spr.ox, p[1] - spr.oy);
+        drawTreeItem(ctx, it.tree, t);
         continue;
       }
       if (it.critter) { const p = iso(it.x, it.y); PE.chicken(ctx, p[0], p[1], it.fx, t, it.seed); continue; }
@@ -505,11 +707,12 @@
       ctx.beginPath(); ctx.arc(sp[0], sp[1], pt.r + k * 6, 0, 7); ctx.fill();
     });
     ctx.drawImage(City.wallFront, -ORX, -ORY);
+    drawWallAnimations(ctx, tier, civColor, t, vis);
     // подсветка стены при наведении
     if (City.hover && City.hover.wall) {
-      const h = (tier === 0 ? 17 : 15 + tier * 4) + 1, a = 0.75 + Math.sin(t * 5) * 0.25;
+      const h = wallHeightForTier(tier) + 2, a = 0.75 + Math.sin(t * 5) * 0.25;
       ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      const ring = (z) => { ctx.beginPath(); [[2, 2], [30, 2], [30, 30], [2, 30], [2, 2]].forEach((q, i) => { const p = A.P(q[0], q[1], z); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); };
+      const ring = (z) => { ctx.beginPath(); [[0, 0], [42, 0], [42, 42], [0, 42], [0, 0]].forEach((q, i) => { const p = A.P(q[0], q[1], z); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); };
       ctx.globalCompositeOperation = 'lighter';
       ring(h * 0.5); ctx.strokeStyle = 'rgba(255,190,40,' + (0.28 * a) + ')'; ctx.lineWidth = h + 10; ctx.stroke();
       ctx.globalCompositeOperation = 'source-over';
@@ -518,8 +721,14 @@
       ring(0); ctx.strokeStyle = 'rgba(255,214,64,' + (0.7 * a) + ')'; ctx.lineWidth = 2.2; ctx.stroke();
       ctx.restore();
     }
-    // то, что снаружи перед стеной (дорога за воротами)
-    late.sort((a, b) => a.d - b.d).forEach((it) => drawWalkerItem(ctx, it, t));
+    // то, что снаружи перед стеной (прохожие, повозки и крупные живые деревья)
+    if (OUT_TREES && OUT_TREES.front) {
+      OUT_TREES.front.forEach((tr) => { if (vis(tr.x, tr.y)) late.push({ d: tr.x + tr.y, tree: tr }); });
+    }
+    late.sort((a, b) => a.d - b.d).forEach((it) => {
+      if (it.tree) drawTreeItem(ctx, it.tree, t);
+      else drawWalkerItem(ctx, it, t);
+    });
     // эффекты (вспышки)
     City.effects = City.effects.filter((e) => t - e.t0 < 1.2);
     City.effects.forEach((e) => {
@@ -793,7 +1002,7 @@
     {
       const wi = wallItem();
       const hov = isHover(wi);
-      const gp = City.toScreen(31.0, 16.9, 0, W, H);
+      const gp = City.toScreen(43.0, 21.9, 0, W, H);
       if (gp[0] > -200 && gp[0] < W + 200 && gp[1] > -100 && gp[1] < H + 100) {
         const wq = upg.wall;
         if (labelsOn() || hov || z >= 0.45) City._wallTag = drawNameTag(ctx, gp[0], gp[1], 'Стена', wi.l, hov, !!wq);
@@ -961,9 +1170,9 @@
   function wallItem() {
     const st = window.G && window.G.st;
     const l = st && st.b.wall ? st.b.wall.l : 1;
-    return { key: 'wall', t: 'wall', l: l, n: 1, x: 30, y: 16, wall: true };
+    return { key: 'wall', t: 'wall', l: l, n: 1, x: 42, y: 21, wall: true };
   }
-  function wallH() { return 14 + City.wallTier * 4; }
+  function wallH() { return wallHeightForTier(Math.max(0, City.wallTier)); }
   function distSeg(px, py, a, b) {
     const dx = b[0] - a[0], dy = b[1] - a[1];
     const k = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy || 1)));
@@ -971,7 +1180,7 @@
   }
   function hitWall(sx, sy, W, H) {
     const z = City.cam.z, h = wallH();
-    const sides = [[[2, 2], [30, 2]], [[2, 2], [2, 30]], [[2, 30], [30, 30]], [[30, 2], [30, 30]]];
+    const sides = [[[0, 0], [42, 0]], [[0, 0], [0, 42]], [[0, 42], [42, 42]], [[42, 0], [42, 42]]];
     for (const sd of sides) {
       for (const zz of [h * 0.3, h * 0.8]) {
         const a = City.toScreen(sd[0][0], sd[0][1], zz, W, H), b = City.toScreen(sd[1][0], sd[1][1], zz, W, H);
@@ -979,7 +1188,7 @@
       }
     }
     // ворота и табличка
-    const g = City.toScreen(30, 16, h + 6, W, H);
+    const g = City.toScreen(42, 21, h + 6, W, H);
     if (Math.abs(sx - g[0]) < 40 * z && Math.abs(sy - g[1]) < 34 * z) return wallItem();
     if (City._wallTag && sx >= City._wallTag[0] && sx <= City._wallTag[2] && sy >= City._wallTag[1] && sy <= City._wallTag[3]) return wallItem();
     return null;
@@ -987,19 +1196,23 @@
   City.wallItem = wallItem;
 
   City.focus = function (t) {
-    const pos = t === 'wall' ? [30, 16] : slotPos(t, 1);
+    const pos = t === 'wall' ? [42, 21] : slotPos(t, 1);
     if (!pos) return;
     const p = iso(pos[0], pos[1]);
     City.cam.x = p[0]; City.cam.y = p[1] - 30;
   };
   City.clampCam = function () {
     const c = City.cam;
-    c.z = Math.max(0.35, Math.min(1.8, c.z));
-    c.x = Math.max(-1100, Math.min(1100, c.x));
-    c.y = Math.max(-100, Math.min(1150, c.y));
+    c.z = Math.max(0.28, Math.min(1.8, c.z));
+    c.x = Math.max(-1650, Math.min(1650, c.x));
+    c.y = Math.max(-150, Math.min(1550, c.y));
   };
   City.flash = function (gx, gy, t) { City.effects.push({ x: gx, y: gy, t0: t }); };
   City.slotPos = slotPos;
+  City.SLOTS = SLOTS;
+  City.WALL_BOUNDS = { L: 0, R: 42 };
+  City.getInsideTrees = insideTrees;
+  City.getOutsideTrees = outsideTrees;
 
   window.City = City;
 })();

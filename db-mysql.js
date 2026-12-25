@@ -285,30 +285,46 @@ class MySqlStore {
         database: this.config.database,
         charset: 'utf8mb4',
         waitForConnections: true,
-        connectionLimit: 6,
+        connectionLimit: 3,
         queueLimit: 0,
-        connectTimeout: 10000
+        connectTimeout: 20000,
+        enableKeepAlive: true,
+        keepAliveInitialDelay: 15000
       };
       if (this.config.ssl) poolOpts.ssl = this.config.ssl;
       this.pool = mysql.createPool(poolOpts);
     }
 
-    // Проверка соединения и создание таблиц
+    // Проверка соединения, создание отсутствующих таблиц и загрузка мира по одному уже открытому соединению
     const conn = await this.pool.getConnection();
     try {
       await conn.ping();
+      let existingTables = new Set();
+      try {
+        const [tblRows] = typeof conn.query === 'function'
+          ? await conn.query('SHOW TABLES')
+          : await conn.execute('SHOW TABLES');
+        if (Array.isArray(tblRows)) {
+          for (const r of tblRows) {
+            const val = r && typeof r === 'object' ? Object.values(r)[0] : null;
+            if (val) existingTables.add(String(val).toLowerCase());
+          }
+        }
+      } catch (e) { /* */ }
       for (const ddl of MYSQL_SCHEMA) {
+        const m = ddl.match(/CREATE TABLE IF NOT EXISTS\s+`?([a-z0-9_]+)`?/i);
+        if (m && existingTables.has(m[1].toLowerCase())) continue;
         await conn.execute(ddl);
       }
+      await this._preload(conn);
     } finally {
       conn.release();
     }
 
-    await this._preload();
     return this;
   }
 
-  async _preload() {
+  async _preload(existingConn) {
     this.cache.clear();
     this._meta.clear();
     this._accountsById.clear();
@@ -317,10 +333,22 @@ class MySqlStore {
     this._sessions.clear();
     this._adminLogs = [];
 
-    const [metaRows] = await this.pool.execute('SELECT `key`, `value` FROM meta');
+    const runner = existingConn || this.pool;
+    const [metaRows] = await runner.execute('SELECT `key`, `value` FROM meta');
+    const [accRows] = await runner.execute('SELECT * FROM accounts ORDER BY id ASC');
+    const [sesRows] = await runner.execute('SELECT * FROM sessions');
+    const [logRows] = await runner.execute('SELECT * FROM admin_log ORDER BY id DESC LIMIT 500');
+    const [players] = await runner.execute('SELECT data FROM players');
+    const [alliances] = await runner.execute('SELECT data FROM alliances');
+    const [objs] = await runner.execute('SELECT data FROM map_objects');
+    const [marches] = await runner.execute('SELECT data FROM marches');
+    const [rallies] = await runner.execute('SELECT data FROM rallies');
+    const [orders] = await runner.execute('SELECT data FROM market_orders');
+    const [lots] = await runner.execute('SELECT data FROM auction_lots');
+    const [chat] = await runner.execute("SELECT * FROM (SELECT * FROM chat WHERE channel = 'world' ORDER BY id DESC LIMIT 100) AS sub ORDER BY id ASC");
+
     for (const r of metaRows) this._meta.set(String(r.key), String(r.value));
 
-    const [accRows] = await this.pool.execute('SELECT * FROM accounts ORDER BY id ASC');
     let maxAccId = 0;
     for (const r of accRows) {
       const acc = {
@@ -339,7 +367,6 @@ class MySqlStore {
     }
     this._nextAccId = maxAccId + 1;
 
-    const [sesRows] = await this.pool.execute('SELECT * FROM sessions');
     for (const r of sesRows) {
       this._sessions.set(String(r.token_hash), {
         token_hash: String(r.token_hash),
@@ -350,7 +377,6 @@ class MySqlStore {
       });
     }
 
-    const [logRows] = await this.pool.execute('SELECT * FROM admin_log ORDER BY id DESC LIMIT 500');
     let maxLogId = 0;
     for (const r of logRows) {
       const entry = {
@@ -365,17 +391,6 @@ class MySqlStore {
       this._adminLogs.push(entry);
     }
     this._nextLogId = maxLogId + 1;
-
-    const [players] = await this.pool.execute('SELECT data FROM players');
-    const [alliances] = await this.pool.execute('SELECT data FROM alliances');
-    const [objs] = await this.pool.execute('SELECT data FROM map_objects');
-    const [marches] = await this.pool.execute('SELECT data FROM marches');
-    const [rallies] = await this.pool.execute('SELECT data FROM rallies');
-    const [orders] = await this.pool.execute('SELECT data FROM market_orders');
-    const [lots] = await this.pool.execute('SELECT data FROM auction_lots');
-    const [chat] = await this.pool.execute(
-      "SELECT * FROM (SELECT * FROM chat WHERE channel = 'world' ORDER BY id DESC LIMIT 100) AS sub ORDER BY id ASC"
-    );
 
     this._initialRows = { players, alliances, objs, marches, rallies, orders, lots, chat };
   }

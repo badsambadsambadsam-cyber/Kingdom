@@ -493,32 +493,57 @@ const MIME = {
 };
 function json(res, code, obj) { res.writeHead(code, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-cache' }); res.end(JSON.stringify(obj)); }
 
+let dbReady = false;
+let dbInitPromise = null;
+let loopsStarted = false;
+
+function waitForDbReady(timeoutMs) {
+  if (dbReady && world && store) return Promise.resolve(true);
+  if (!dbInitPromise) return Promise.resolve(false);
+  return Promise.race([
+    dbInitPromise.then(() => !!(dbReady && world && store)).catch(() => false),
+    new Promise((resolve) => setTimeout(() => resolve(false), timeoutMs || 18000))
+  ]);
+}
+
 function handleHttp(req, res) {
   let url;
   try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch (e) { res.writeHead(400); res.end(); return; }
   const ip = clientIp(req);
-  if (adminHandle(req, res, url, ip)) return;
+  if (url === '/admin' || url.indexOf('/admin/') === 0) {
+    waitForDbReady(18000).then((ok) => {
+      if (!ok || !adminHandle) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Сервер подключается к базе данных, обновите страницу через пару секунд.'); return; }
+      adminHandle(req, res, url, ip);
+    });
+    return;
+  }
   // публичное API читают и приложения (Android-обёртка) с другого адреса
   if (url.indexOf('/api/') === 0) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Allow-Headers': 'Content-Type' }); res.end(); return; }
   }
   if (url === '/api/status') {
-    json(res, 200, {
-      ok: true,
-      server: true,
-      players: Object.values(world.players).filter((p) => !p.bot).length,
-      bots: Object.values(world.players).filter((p) => p.bot).length,
-      online: onlineCount(),
-      version: Engine.VERSION,
-      register: Engine.gcfg(world).game.register
+    waitForDbReady(18000).then((ok) => {
+      if (!ok) { json(res, 503, { ok: false, server: false, error: 'База данных ещё инициализируется' }); return; }
+      json(res, 200, {
+        ok: true,
+        server: true,
+        players: Object.values(world.players).filter((p) => !p.bot).length,
+        bots: Object.values(world.players).filter((p) => p.bot).length,
+        online: onlineCount(),
+        version: Engine.VERSION,
+        register: Engine.gcfg(world).game.register
+      });
     });
     return;
   }
   if (url === '/api/top') {
-    const top = Object.values(world.players).sort((a, b) => b.power - a.power).slice(0, 20)
-      .map((p) => ({ name: p.name, power: p.power, ch: p.b.cityhall ? p.b.cityhall.l : 1, bot: !!p.bot }));
-    json(res, 200, top);
+    waitForDbReady(18000).then((ok) => {
+      if (!ok) { json(res, 503, []); return; }
+      const top = Object.values(world.players).sort((a, b) => b.power - a.power).slice(0, 20)
+        .map((p) => ({ name: p.name, power: p.power, ch: p.b.cityhall ? p.b.cityhall.l : 1, bot: !!p.bot }));
+      json(res, 200, top);
+    });
     return;
   }
   if (url === '/') url = '/index.html';
@@ -545,11 +570,14 @@ server.on('upgrade', (req, socket) => {
   if ((req.url || '').split('?')[0] !== '/ws' || String(req.headers.upgrade).toLowerCase() !== 'websocket') { socket.destroy(); return; }
   const key = req.headers['sec-websocket-key'];
   if (!key) { socket.destroy(); return; }
-  const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
-  socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
-  const ip = clientIp(req, socket);
-  socket.setKeepAlive(true, 30000);
-  attach(new WSConn(socket), ip);
+  waitForDbReady(18000).then((ok) => {
+    if (!ok || socket.destroyed) { socket.destroy(); return; }
+    const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+    const ip = clientIp(req, socket);
+    socket.setKeepAlive(true, 30000);
+    attach(new WSConn(socket), ip);
+  });
 });
 
 server.on('error', (e) => {
@@ -560,14 +588,9 @@ server.on('error', (e) => {
 
 const HOST = process.env.HOST || undefined; // HOST=127.0.0.1 — принимать соединения только от nginx на этой же машине
 
-async function startServer() {
-  try {
-    await initDatabaseAndWorld();
-  } catch (e) {
-    console.error('\n[ошибка] ' + (e && e.message ? e.message : e) + '\n');
-    process.exit(1);
-  }
-
+function startGameLoops() {
+  if (loopsStarted) return;
+  loopsStarted = true;
   // админка: страница /admin и API /admin/api
   adminHandle = createAdmin({
     Engine: Engine, Data: Data, store: store, dbFile: dbLabel, started: STARTED,
@@ -579,6 +602,7 @@ async function startServer() {
   });
 
   setInterval(() => {
+    if (!dbReady || !world) return;
     const now = Date.now();
     try { Engine.tick(world, now); } catch (e) { console.error('[tick]', e); }
     tickMs = tickMs * 0.9 + (Date.now() - now) * 0.1;
@@ -587,7 +611,7 @@ async function startServer() {
     if (saveIfDirty(now)) return;
     if (now - lastSave > SAVE_EVERY) { lastSave = now; saveWorld(); }
   }, 1000);
-  setInterval(() => { try { store.purgeSessions(Date.now()); } catch (e) { /* */ } }, 3600000);
+  setInterval(() => { try { if (store) store.purgeSessions(Date.now()); } catch (e) { /* */ } }, 3600000);
 
   setInterval(() => {
     for (const s of sessions) {
@@ -596,7 +620,20 @@ async function startServer() {
       s.conn.ping();
     }
   }, 30000);
+}
 
+function connectDatabaseWithRetry() {
+  dbInitPromise = initDatabaseAndWorld().then(() => {
+    dbReady = true;
+    startGameLoops();
+  }).catch((e) => {
+    console.error('\n[ошибка бд] ' + (e && e.message ? e.message : e));
+    console.error('[бд] повторная попытка подключения к MariaDB через 5 сек...');
+    setTimeout(connectDatabaseWithRetry, 5000);
+  });
+}
+
+function startServer() {
   server.listen(PORT, HOST, () => {
     console.log('==============================================');
     const proto = secure ? 'https' : 'http';
@@ -605,7 +642,7 @@ async function startServer() {
     console.log('  Друзья в локальной сети: ' + proto + '://<ваш-IP>:' + PORT);
     console.log('  Админка: ' + proto + '://localhost:' + PORT + '/admin' + (process.env.ADMIN_PASSWORD ? '' : ' (пароль по умолчанию: slashlab)'));
     console.log('  WebSocket игроков: ' + (secure ? 'wss' : 'ws') + '://<адрес>:' + PORT + '/ws');
-    console.log('  База данных: ' + dbLabel);
+    console.log('  База данных: MariaDB (' + mysqlCfg.host + ':' + mysqlCfg.port + ')');
     console.log('  Остановить: Ctrl+C');
     console.log('==============================================');
     if (process.env.OPEN_BROWSER === '1') {
@@ -613,6 +650,7 @@ async function startServer() {
       require('child_process').exec(cmd, () => {});
     }
   });
+  connectDatabaseWithRetry();
 }
 
 let stopping = false;
