@@ -228,6 +228,14 @@
     drawRes(ctx, res, 50, 56, 0.55);
   }
   function chest(ctx, col) {
+    if (window.ChestArt && window.ChestArt.drawChest) {
+      const c = String(col || '').toLowerCase();
+      const kind = (c.includes('e06') || c.includes('e46') || c.includes('ff5') || c.includes('c13')) ? 'gems'
+        : (c.includes('c8c') || c.includes('9aa') || c.includes('8d9') || c.includes('8fb')) ? 'silver'
+        : 'gold';
+      window.ChestArt.drawChest(ctx, 50, 56, 86, kind, null);
+      return;
+    }
     ctx.save(); ctx.translate(50, 56);
     ctx.fillStyle = lin(ctx, 0, -6, 0, 28, [[0, '#9a6a34'], [1, '#5a3a18']]); rr(ctx, -30, -4, 60, 32, 4); ctx.fill();
     ctx.fillStyle = lin(ctx, 0, -28, 0, -2, [[0, '#b07a40'], [1, '#6a4420']]); ctx.beginPath(); ctx.moveTo(-30, -2); ctx.bezierCurveTo(-30, -26, 30, -26, 30, -2); ctx.closePath(); ctx.fill();

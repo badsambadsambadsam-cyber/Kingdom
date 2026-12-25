@@ -199,13 +199,43 @@
       return h;
     }
   };
-  function chestSvg(kind) {
+  function renderLootCards(loot) {
+    return '<div class="loot">' + (loot || []).map((l, i) => {
+      if (l.kind === 'cmd') return '<div class="lcard cmd" style="animation-delay:' + (i * 0.08) + 's"><canvas class="cport" data-c="' + l.id + '" width="160" height="160" style="background-image:url(' + A.portrait(l.id, 96) + ')"></canvas><b>Командир!</b><span>' + esc(D.COMMANDERS[l.id].name) + '</span></div>';
+      if (l.kind === 'res') return '<div class="lcard" style="animation-delay:' + (i * 0.08) + 's"><img class="ri-loot" src="' + A.resIcon(l.id) + '"><b>+' + fmt(l.n) + '</b><span>' + esc(D.RESOURCES[l.id] ? D.RESOURCES[l.id].name : l.id) + '</span></div>';
+      return '<div class="lcard" style="animation-delay:' + (i * 0.08) + 's">' + UI.itemSlot(l.id, l.n) + '<span>' + esc(D.ITEMS[l.id] ? D.ITEMS[l.id].name : l.id) + '</span>' + (l.dup ? '<small>дубликат → скульптуры</small>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+  function rewardObjToLoot(rew) {
+    const out = [];
+    if (!rew) return out;
+    Object.keys(D.RESOURCES).forEach((k) => { if (rew[k]) out.push({ kind: 'res', id: k, n: rew[k] }); });
+    (rew.items || []).forEach((it) => out.push({ kind: 'item', id: it[0], n: it[1] }));
+    return out;
+  }
+  function chestSvg(kind, w, h, open) {
+    if (window.ChestArt && window.ChestArt.chestDataUrl) {
+      const url = window.ChestArt.chestDataUrl(kind, w || 180, h || 136, open ? { open: true } : null);
+      if (url) return '<img class="chest-art" src="' + url + '" alt="" draggable="false">';
+    }
     const c = kind === 'gold' ? ['#c99a1e', '#f5d36b', '#7a5a10'] : ['#8d99a6', '#d7dde3', '#4a5560'];
     return '<svg viewBox="0 0 100 80" width="110"><rect x="10" y="32" width="80" height="40" rx="4" fill="' + c[0] + '" stroke="' + c[2] + '" stroke-width="3"/><path d="M10 34 Q50 0 90 34 Z" fill="' + c[1] + '" stroke="' + c[2] + '" stroke-width="3"/><rect x="44" y="30" width="12" height="16" rx="2" fill="' + c[2] + '"/><rect x="10" y="50" width="80" height="5" fill="' + c[2] + '" opacity=".5"/></svg>';
   }
   UI.actions.tavernOpen = async function (d) {
-    const r = await UI.send('tavern', { chest: d.c, pay: d.p, count: +d.n });
-    if (r.ok) { UI.cur.opts.loot = r.data.loot; UI.render(false); if (G.sfx) G.sfx('chest'); }
+    const count = +d.n || 1;
+    const r = await UI.send('tavern', { chest: d.c, pay: d.p, count: count });
+    if (r.ok) {
+      UI.cur.opts.loot = r.data.loot;
+      UI.render(false);
+      if (G.sfx) G.sfx('chest');
+      if (window.ChestArt && window.ChestArt.openAnimation) {
+        window.ChestArt.openAnimation({
+          kind: d.c,
+          count: count,
+          lootHtml: renderLootCards(r.data.loot)
+        });
+      }
+    }
   };
 
   /* ============================== АЛЬЯНС ============================== */
@@ -421,7 +451,8 @@
         h += '<p>Очки активности сегодня: <b>' + st.dailyPts + '</b></p><div class="dchests">' + D.DAILY_CHESTS.map((c, i) => {
           const claimed = st.daily.claimed.includes(i);
           const ok = st.dailyPts >= c[0];
-          return '<div class="dchest ' + (claimed ? 'claimed' : ok ? 'ready' : '') + '"' + (ok && !claimed ? ' data-a="claimDaily" data-i="' + i + '"' : '') + '><b>' + c[0] + '</b><span>' + (claimed ? '✔' : '🎁') + '</span></div>';
+          const chKind = i >= 4 ? 'gold' : i >= 2 ? 'silver' : 'daily';
+          return '<div class="dchest ' + (claimed ? 'claimed' : ok ? 'ready' : '') + '"' + (ok && !claimed ? ' data-a="claimDaily" data-i="' + i + '"' : '') + '><b>' + c[0] + '</b><div class="dcimg">' + chestSvg(chKind, 88, 68, claimed) + '</div><small>' + (claimed ? 'Открыт' : ok ? 'Открыть!' : 'Закрыт') + '</small></div>';
         }).join('') + '</div><div class="tbar"><i style="width:' + Math.min(100, st.dailyPts / 180 * 100) + '%"></i></div>';
         D.DAILY.forEach((d) => {
           const v = st.daily.cnt[d[2]] || 0;
@@ -433,7 +464,20 @@
   };
   UI.actions.qTab = (d) => { UI.cur.opts = { tab: d.t }; UI.render(true); };
   UI.actions.claimQuest = (d) => UI.send('claimQuest', { id: d.id }, 'Награда получена!');
-  UI.actions.claimDaily = (d) => UI.send('claimDaily', { idx: +d.i }, 'Сундук открыт!');
+  UI.actions.claimDaily = async (d) => {
+    const idx = +d.i;
+    const r = await UI.send('claimDaily', { idx: idx }, 'Сундук открыт!');
+    if (r.ok && window.ChestArt && window.ChestArt.openAnimation) {
+      if (G.sfx) G.sfx('chest');
+      const cfg = D.DAILY_CHESTS[idx];
+      const chKind = idx >= 4 ? 'gold' : idx >= 2 ? 'silver' : 'daily';
+      window.ChestArt.openAnimation({
+        kind: chKind,
+        title: 'Сундук активности (' + (cfg ? cfg[0] : '') + ' очк.)',
+        lootHtml: renderLootCards(rewardObjToLoot(cfg ? cfg[1] : null))
+      });
+    }
+  };
 
   /* ============================== VIP ============================== */
   UI.panels.vip = {
@@ -445,13 +489,25 @@
       if (next) h += '<div class="tbar big"><i style="width:' + Math.min(100, (st.vip.pts - D.VIP[lv].pts) / (next.pts - D.VIP[lv].pts) * 100) + '%"></i></div>';
       h += '<p class="muted">Серия ежедневных входов: ' + st.vip.streak + ' дн. Каждый день в игре приносит очки VIP.</p>';
       const claimed = st.vip.chestDay === E.dayKey(now);
-      h += '<div class="row">' + UI.btn(claimed ? 'Ежедневный сундук получен' : 'Забрать ежедневный сундук', 'vipChest', {}, 'gold', claimed) + UI.btn('Очки VIP', 'go', { p: 'items', o: '{"cat":"other"}' }, '') + '</div>';
+      h += '<div class="vip-chest-row"><div class="vip-cimg">' + chestSvg('vip', 120, 92, claimed) + '</div><div class="row">' + UI.btn(claimed ? 'Ежедневный сундук получен' : 'Открыть сундук VIP', 'vipChest', {}, 'gold', claimed) + UI.btn('Очки VIP', 'go', { p: 'items', o: '{"cat":"other"}' }, '') + '</div></div>';
       const bonusRows = (b) => Object.keys(b).map((k) => '<li>' + UI.effText(k, b[k]) + '</li>').join('') || '<li class="muted">—</li>';
       h += '<div class="sides"><div class="side"><h4>Текущие бонусы</h4><ul>' + bonusRows(D.VIP[lv].bonus) + '</ul></div>' + (next ? '<div class="side"><h4>VIP ' + (lv + 1) + '</h4><ul>' + bonusRows(next.bonus) + '</ul></div>' : '') + '</div>';
       return h;
     }
   };
-  UI.actions.vipChest = () => UI.send('vipChest', {}, 'Сундук VIP получен!');
+  UI.actions.vipChest = async () => {
+    const lv = G.st ? G.st.vipLvl : 0;
+    const r = await UI.send('vipChest', {}, 'Сундук VIP получен!');
+    if (r.ok && window.ChestArt && window.ChestArt.openAnimation) {
+      if (G.sfx) G.sfx('chest');
+      const rew = { gems: 10 + lv * 10, items: [['speed_univ_15m', 1 + lv], ['tome_1000', 1 + lv]].concat(lv >= 5 ? [['key_silver', 1]] : []) };
+      window.ChestArt.openAnimation({
+        kind: 'vip',
+        title: 'Ежедневный сундук VIP ' + lv,
+        lootHtml: renderLootCards(rewardObjToLoot(rew))
+      });
+    }
+  };
 
   /* ============================== РЕЙТИНГ / ПРОФИЛЬ ============================== */
   UI.panels.ranking = {

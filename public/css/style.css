@@ -668,3 +668,65 @@ body.map #coords { bottom: calc(var(--navh) + 14px); background: var(--glass); }
   .orow { flex-wrap: wrap; } .obtn { width: 100%; justify-content: flex-end; }
 }
 @media (max-height: 480px) and (min-width: 600px) { #hud-top .onl small { display: none; } }
+
+/* =====================================================================
+   Сворачиваемая панель очередей (кнопка справа от панели)
+   ===================================================================== */
+#side { width: auto; max-width: 286px; overflow: visible; pointer-events: none; align-items: flex-start; }
+#quest-ribbon { width: 250px; pointer-events: auto; }
+#queues-box { display: flex; align-items: flex-start; gap: 0; pointer-events: none; max-width: 100%; }
+#queues { width: 250px; min-width: 0; max-width: 250px; flex: 0 0 auto; max-height: calc(100vh - var(--toph) - var(--navh) - 96px); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; pointer-events: auto; transition: width .18s ease, max-width .18s ease, opacity .15s ease; }
+#queues-box.collapsed #queues { width: 0 !important; max-width: 0 !important; max-height: 0 !important; flex: 0 0 0px; opacity: 0; pointer-events: none; overflow: hidden; }
+.qtoggle { pointer-events: auto; flex: none; width: 28px; min-height: 46px; margin-top: 2px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer;
+  background: linear-gradient(180deg, rgba(58, 42, 24, .88), rgba(28, 19, 11, .86)); color: #f6d97e; border: 1px solid rgba(233, 196, 106, .65); border-left: 0; border-radius: 0 10px 10px 0;
+  box-shadow: 2px 3px 10px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,244,200,.22); transition: filter .14s, border-radius .18s, transform .1s; }
+.qtoggle:hover { filter: brightness(1.16); color: #fff4cc; }
+.qtoggle:active { transform: scale(.96); }
+.qtoggle .qarr { font-size: 13px; line-height: 1; text-shadow: 0 1px 2px #000; }
+.qtoggle .qcnt { font-size: 10px; line-height: 15px; min-width: 16px; padding: 0 3px; border-radius: 8px; background: linear-gradient(#f5d77c, #c9922d); color: #342006; font-weight: 800; box-shadow: 0 1px 2px #0008; }
+#queues-box.collapsed .qtoggle { border-left: 1px solid rgba(233, 196, 106, .65); border-radius: 10px; }
+@media (max-width: 760px) {
+  #side { width: auto; max-width: 244px; }
+  #quest-ribbon, #queues { width: 204px; max-width: 204px; }
+}
+@media (max-height: 480px) and (min-width: 600px) {
+  #side { width: auto; max-width: 256px; }
+  #quest-ribbon, #queues { width: 220px; max-width: 220px; }
+}
+
+/* =====================================================================
+   Улучшенные сундуки и анимация их вскрытия
+   ===================================================================== */
+.chest { position: relative; overflow: hidden; transition: transform .15s, box-shadow .15s; }
+.chest.silver { background: radial-gradient(ellipse at 50% 24%, #ffffffdd 0%, #dce4eecc 55%, #bac6d4aa 100%); border-color: #8fa0b5; }
+.chest.gold { background: radial-gradient(ellipse at 50% 24%, #fffbe6ee 0%, #fae3a2cc 55%, #dfb14caa 100%); border-color: #c9922d; }
+.chest .cimg { display: flex; align-items: center; justify-content: center; min-height: 118px; margin-bottom: 2px; }
+.chest .chest-art { width: 158px; height: 120px; object-fit: contain; filter: drop-shadow(0 8px 10px rgba(0,0,0,.35)); transition: transform .2s ease; }
+.chest:hover .chest-art { transform: translateY(-4px) scale(1.04); }
+.dchest { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; }
+.dchest .dcimg { height: 52px; display: flex; align-items: center; justify-content: center; }
+.dchest .chest-art { width: 64px; height: 50px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0,0,0,.3)); }
+.dchest small { font-size: 11px; color: var(--ink2); font-weight: 600; }
+.dchest.ready small { color: #8a5606; font-weight: 700; }
+.vip-chest-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: radial-gradient(ellipse at 18% 50%, #f5e2ff99, #fff7e688); border: 1px solid #c9ad74; border-radius: 12px; padding: 8px 12px; margin: 8px 0; }
+.vip-cimg .chest-art { width: 96px; height: 74px; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(0,0,0,.35)); }
+.lcard img.ri-loot { width: 52px; height: 52px; object-fit: contain; filter: drop-shadow(0 2px 3px #0004); }
+
+#chest-anim-ov { position: fixed; inset: 0; z-index: 35; display: none; align-items: center; justify-content: center; padding: 16px;
+  background: radial-gradient(ellipse at 50% 42%, rgba(44, 28, 12, .84) 0%, rgba(12, 8, 5, .92) 70%); backdrop-filter: blur(3px); }
+#chest-anim-ov.show { display: flex; animation: caFade .18s ease-out; }
+@keyframes caFade { from { opacity: 0; } to { opacity: 1; } }
+.ca-box { width: min(640px, 100%); max-height: 92vh; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 18px 18px;
+  border-radius: 18px; background: radial-gradient(ellipse at 50% 18%, rgba(86, 58, 28, .65), rgba(26, 18, 11, .92) 78%);
+  border: 2px solid #d9a441; box-shadow: 0 0 0 4px rgba(24, 15, 8, .85), 0 18px 60px rgba(0,0,0,.85); color: #fff3d2; }
+#chest-anim-ov[data-kind="silver"] .ca-box { border-color: #a9c2dc; }
+#chest-anim-ov[data-kind="vip"] .ca-box { border-color: #d685ff; }
+.ca-title { margin: 0; font-size: 22px; letter-spacing: .5px; color: #ffe9a8; text-shadow: 0 2px 6px #000, 0 0 14px rgba(255, 210, 96, .45); text-align: center; }
+.ca-stage { position: relative; display: flex; flex-direction: column; align-items: center; }
+.ca-cv { width: min(340px, 84vw); height: auto; aspect-ratio: 340 / 230; cursor: pointer; display: block; }
+.ca-hint { font-size: 11px; color: #cbb68a; margin-top: -6px; transition: opacity .25s; pointer-events: none; }
+.ca-loot { width: 100%; opacity: 0; transform: translateY(14px) scale(.94); transition: opacity .32s ease, transform .32s ease; pointer-events: none; }
+.ca-loot.show { opacity: 1; transform: none; pointer-events: auto; }
+.ca-loot .lcard { color: var(--ink); box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+.ca-actions { margin-top: 6px; }
+

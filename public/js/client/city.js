@@ -23,18 +23,74 @@
     goldmine: [[18.8, 29.4], [23.6, 29.4], [18.8, 34.8], [23.6, 34.8]]
   };
   const SIZE = { cityhall: 3.2, castle: 2.8, monument: 1.4, courier: 1.3, shop: 1.4, buildershut: 1.2, watchtower: 1.2, blacksmith: 1.6, scoutcamp: 1.8 };
-  const HEIGHT = { cityhall: 158, castle: 112, watchtower: 136, academy: 134, monument: 92, alliancecenter: 130, lumbermill: 68, quarry: 92, stable: 92, tavern: 86, barracks: 92, scoutcamp: 88, hospital: 94, siegeworkshop: 90, archeryrange: 86, lyceum: 90, goldmine: 92, tradingpost: 88, storehouse: 88, shop: 86 };
+  const HEIGHT = { cityhall: 158, castle: 112, watchtower: 136, academy: 134, monument: 92, alliancecenter: 130, lumbermill: 68, quarry: 92, stable: 92, tavern: 86, barracks: 92, scoutcamp: 88, hospital: 94, siegeworkshop: 90, archeryrange: 86, lyceum: 90, goldmine: 92, tradingpost: 88, storehouse: 88, shop: 86, courier: 84, buildershut: 76 };
   function sizeOf(t) { return SIZE[t] || 2; }
   function slotPos(t, n) { const s = SLOTS[t]; if (!s) return null; return Array.isArray(s[0]) ? s[(n || 1) - 1] : s; }
 
-  // дороги
+  // главные каменные проспекты
   const ROAD = new Set(), ROADSEG = [];
   function road(x0, y0, x1, y1) { ROADSEG.push([x0, y0, x1, y1]); for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) ROAD.add(x + ',' + y); }
   road(24, 21, 42, 21); road(2, 21, 18, 21); road(21, 2, 21, 18); road(21, 24, 21, 27);
   road(18, 18, 24, 18); road(18, 24, 24, 24); road(18, 18, 18, 24); road(24, 18, 24, 24);
   road(2, 21, 2, 40); road(2, 40, 26, 40); road(21, 27, 26, 27); road(26, 27, 26, 40); road(26, 28, 40, 28);
   road(42, 21, 50, 21); // дорога от ворот
-  // маршруты прохожих (по дорогам), повозки въезжают снаружи через ворота
+
+  // второстепенные каменные квартальные дорожки во всех 4 районах города
+  const DIST_ROADS = [
+    // СЗ квартал (Лицей, Альянс, Таверна, Академия, Монумент, Курьер, Строитель)
+    [8.4, 5.2, 8.4, 21], [4.8, 8.0, 21, 8.0], [8.4, 14.0, 21, 14.0],
+    // СВ квартал (Замок, Казармы, Конюшня, Кузница, Стрельбище, Лавка, Осадная)
+    [31.0, 5.2, 31.0, 21], [21, 8.2, 38.6, 8.2], [21, 14.0, 38.6, 14.0],
+    // ЮВ квартал (Склад, Торговый пост, Сторожевая башня, Лагерь, Лазареты)
+    [31.8, 21, 31.8, 36.8], [26, 34.0, 39.0, 34.0],
+    // ЮЗ квартал (Фермы, Лесопилки, Каменоломни, Золотые рудники)
+    [11.6, 21, 11.6, 40], [2, 26.8, 21, 26.8], [2, 31.4, 26, 31.4], [2, 36.0, 16, 36.0], [21.2, 27, 21.2, 40]
+  ];
+  const ALL_ROADS = ROADSEG.concat(DIST_ROADS);
+
+  function nearestOnSeg(px, py, seg) {
+    const dx = seg[2] - seg[0], dy = seg[3] - seg[1];
+    const l2 = dx * dx + dy * dy || 1;
+    const k = Math.max(0, Math.min(1, ((px - seg[0]) * dx + (py - seg[1]) * dy) / l2));
+    const rx = seg[0] + dx * k, ry = seg[1] + dy * k;
+    return { x: rx, y: ry, d: Math.hypot(px - rx, py - ry) };
+  }
+
+  // круглые каменные фундаменты и каменные подъездные дорожки к КАЖДОМУ из 39 строений
+  const FOUNDATIONS = [];
+  const BUILDING_PATHS = [];
+  (function buildSlotStoneNetwork() {
+    for (const t in SLOTS) {
+      const s = SLOTS[t];
+      const arr = Array.isArray(s[0]) ? s : [s];
+      arr.forEach((pos, idx) => {
+        const bx = pos[0], by = pos[1];
+        const sz = sizeOf(t);
+        const radius = t === 'cityhall' ? 2.45 : Math.max(1.18, sz * 0.72);
+        FOUNDATIONS.push({ t: t, n: idx + 1, x: bx, y: by, radius: radius });
+        if (t === 'cityhall') {
+          // 4 парадные каменные дорожки от Ратуши к площади
+          BUILDING_PATHS.push(
+            { t: t, n: 1, x0: bx, y0: by, x1: 21, y1: 18 },
+            { t: t, n: 1, x0: bx, y0: by, x1: 21, y1: 24 },
+            { t: t, n: 1, x0: bx, y0: by, x1: 18, y1: 21 },
+            { t: t, n: 1, x0: bx, y0: by, x1: 24, y1: 21 }
+          );
+          return;
+        }
+        let best = null;
+        for (let i = 0; i < ALL_ROADS.length; i++) {
+          const hit = nearestOnSeg(bx, by, ALL_ROADS[i]);
+          if (!best || hit.d < best.d) best = hit;
+        }
+        if (best) {
+          BUILDING_PATHS.push({ t: t, n: idx + 1, x0: bx, y0: by, x1: best.x, y1: best.y });
+        }
+      });
+    }
+  })();
+
+  // маршруты прохожих (по главным проспектам и новым каменным дорожкам всех кварталов)
   const WALKPATHS = [
     [[42, 21], [24, 21], [24, 18], [21, 18], [21, 2]],
     [[2, 21], [18, 21], [18, 24], [21, 24], [21, 27], [26, 27], [26, 28], [40, 28]],
@@ -42,7 +98,19 @@
     [[24, 40], [2, 40], [2, 21]],
     [[26, 40], [26, 27], [21, 27], [21, 24], [24, 24], [24, 21], [42, 21]],
     [[21, 2], [21, 18], [18, 18], [18, 21], [2, 21], [2, 34]],
-    [[40, 28], [26, 28], [26, 27], [21, 27], [21, 24], [18, 24], [18, 18], [21, 18], [21, 6]]
+    [[40, 28], [26, 28], [26, 27], [21, 27], [21, 24], [18, 24], [18, 18], [21, 18], [21, 6]],
+    // СЗ каменные дорожки (Лицей, Таверна, Академия, Курьер, Хижина строителя)
+    [[4.8, 8.0], [8.4, 8.0], [21, 8.0], [21, 14.0], [8.4, 14.0], [8.4, 21], [18, 21]],
+    [[8.4, 5.2], [8.4, 14.0], [21, 14.0], [21, 18], [24, 18], [24, 21], [31.0, 21]],
+    // СВ каменные дорожки (Замок, Казармы, Конюшня, Кузница, Лавка, Осадная)
+    [[21, 8.2], [31.0, 8.2], [38.6, 8.2], [31.0, 8.2], [31.0, 14.0], [38.6, 14.0]],
+    [[31.0, 5.2], [31.0, 14.0], [21, 14.0], [21, 18], [24, 18], [24, 21], [42, 21]],
+    // ЮВ каменные дорожки (Склад, Торговый пост, Лазареты, Лагерь разведчиков)
+    [[31.8, 21], [31.8, 28], [31.8, 34.0], [39.0, 34.0]],
+    [[26, 34.0], [31.8, 34.0], [31.8, 21], [42, 21]],
+    // ЮЗ каменные дорожки (Фермы, Лесопилки, Каменоломни, Золотые рудники)
+    [[2, 26.8], [11.6, 26.8], [11.6, 31.4], [21.2, 31.4], [21.2, 40], [26, 40]],
+    [[11.6, 21], [11.6, 36.0], [2, 36.0], [2, 26.8], [11.6, 26.8], [21, 26.8]]
   ];
   const CARTPATHS = [
     [[50.5, 21], [24, 21], [24, 24], [21, 24], [21, 27], [26, 27], [26, 28], [35, 28]],
@@ -50,13 +118,36 @@
     [[50.5, 21], [24, 21], [24, 24], [21, 24], [21, 27], [26, 27], [26, 36]],
     [[35, 28], [26, 28], [26, 27], [21, 27], [21, 24], [24, 24], [24, 21], [50.5, 21]],
     [[2, 30], [2, 21], [18, 21], [18, 18], [24, 18], [24, 21], [50.5, 21]],
-    [[8, 40], [2, 40], [2, 21], [18, 21], [18, 24], [24, 24], [24, 21], [50.5, 21]]
+    [[8, 40], [2, 40], [2, 21], [18, 21], [18, 24], [24, 24], [24, 21], [50.5, 21]],
+    // Телеги с припасами и ресурсами по новым квартальным каменным дорожкам
+    [[50.5, 21], [31.0, 21], [31.0, 14.0], [21, 14.0], [21, 8.0], [8.4, 8.0], [8.4, 21], [18, 21]],
+    [[50.5, 21], [31.8, 21], [31.8, 34.0], [26, 34.0], [26, 31.4], [11.6, 31.4], [11.6, 21], [2, 21]],
+    [[2, 31.4], [11.6, 31.4], [21.2, 31.4], [21.2, 27], [26, 27], [26, 28], [31.8, 28], [31.8, 21], [50.5, 21]],
+    [[38.6, 14.0], [31.0, 14.0], [31.0, 21], [50.5, 21]]
+  ];
+  const RIDERPATHS = [
+    [[50.5, 21], [31.0, 21], [31.0, 8.2], [21, 8.2], [21, 14.0], [8.4, 14.0], [8.4, 21], [18, 21], [24, 21], [50.5, 21]],
+    [[8.4, 5.2], [8.4, 14.0], [21, 14.0], [31.0, 14.0], [31.0, 21], [31.8, 21], [31.8, 34.0], [39.0, 34.0]],
+    [[2, 21], [11.6, 21], [11.6, 31.4], [26, 31.4], [26, 28], [31.8, 28], [31.8, 21], [42, 21]],
+    [[21, 2], [21, 8.2], [38.6, 8.2], [31.0, 8.2], [31.0, 21], [24, 21], [24, 18], [18, 18], [18, 21], [2, 21]]
   ];
   const PATROLS = [
     [[42, 21], [24, 21], [24, 18], [18, 18], [18, 24], [24, 24], [24, 21], [42, 21]],
     [[21, 2], [21, 18], [24, 18], [24, 24], [21, 24], [21, 27], [26, 27], [26, 28], [40, 28]],
     [[40, 28], [26, 28], [26, 27], [21, 27], [21, 24], [24, 24], [24, 21], [42, 21]],
-    [[2, 40], [2, 21], [18, 21], [18, 18], [21, 18], [21, 2]]
+    [[2, 40], [2, 21], [18, 21], [18, 18], [21, 18], [21, 2]],
+    [[21, 8.2], [31.0, 8.2], [31.0, 21], [31.8, 21], [31.8, 34.0], [26, 34.0], [26, 27], [21, 27]]
+  ];
+  // Ночные патрули стражников с фонарями — строго вдоль всех 4 крепостных стен и у ворот
+  const WALL_NIGHT_PATROLS = [
+    [[1.4, 2.0], [1.4, 19.6], [1.4, 2.0]],
+    [[1.4, 22.4], [1.4, 40.4], [1.4, 22.4]],
+    [[2.0, 1.4], [20.0, 1.4], [2.0, 1.4]],
+    [[22.0, 1.4], [40.4, 1.4], [22.0, 1.4]],
+    [[2.0, 40.6], [20.5, 40.6], [2.0, 40.6]],
+    [[21.5, 40.6], [40.4, 40.6], [21.5, 40.6]],
+    [[40.6, 2.0], [40.6, 19.5], [40.6, 2.0]],
+    [[40.6, 22.5], [40.6, 40.4], [40.6, 22.5]]
   ];
 
   const City = {
@@ -66,7 +157,19 @@
     hover: null,
     bubbles: [],
     effects: [],
+    timeMode: 'auto',
     _t: 0
+  };
+  City.setTimeOfDay = function (mode) {
+    const m = (mode === 'day' || mode === 'dusk' || mode === 'night') ? mode : 'auto';
+    City.timeMode = m;
+    return m;
+  };
+  City.getTimeOfDay = function (now) {
+    if (window.DayNight && window.DayNight.evaluateCycle) {
+      return window.DayNight.evaluateCycle(now != null ? now : Date.now(), City.timeMode);
+    }
+    return { mode: City.timeMode, phase: 'day', label: 'День', cyclePos: 0.5, duskFactor: 0, nightFactor: 0, lampAlpha: 0, onlyWallGuards: false, tint: { r: 0, g: 0, b: 0, a: 0 } };
   };
   const PE = window.People;
   let SEQ = 1;
@@ -87,7 +190,7 @@
     const S = 192, c = document.createElement('canvas'); c.width = S; c.height = S;
     const g = c.getContext('2d');
     const r = A.rnd(A.hash('tex' + kind));
-    const base = { lawn: '#6ea149', wild: '#5f913d', dirt: '#cfb47e', stone: '#b7b0a0', field: '#8a6a3c' }[kind];
+    const base = { lawn: '#6ea149', wild: '#5f913d', dirt: '#cfb47e', stone: '#b7b0a0', cobble: '#a9a192', field: '#8a6a3c' }[kind];
     g.fillStyle = base; g.fillRect(0, 0, S, S);
     const dot = (x, y, f) => { for (const dx of [0, -S, S]) for (const dy of [0, -S, S]) f(x + dx, y + dy); };
     for (let i = 0; i < 26; i++) {
@@ -100,12 +203,144 @@
       g.strokeStyle = 'rgba(70,65,55,0.45)'; g.lineWidth = 1;
       for (let i = -S; i < S * 2; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + S, S / 2); g.stroke(); g.beginPath(); g.moveTo(i, S); g.lineTo(i + S, S / 2); g.stroke(); }
       for (let i = 0; i < 160; i++) { const x = r() * S, y = r() * S; g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)'; dot(x, y, (xx, yy) => g.fillRect(xx, yy, 6, 3)); }
+    } else if (kind === 'cobble') {
+      // Средневековая каменная брусчатка из тёплого и прохладного булыжника
+      g.fillStyle = '#736c60';
+      g.fillRect(0, 0, S, S);
+      const tones = ['#c5bcab', '#b8af9e', '#aba291', '#9e9686', '#cfc7b8', '#968f80'];
+      const rowH = 12;
+      const drawCobble = (xx, yy, w, h, col) => {
+        g.fillStyle = col;
+        g.beginPath();
+        g.ellipse(xx + w * 0.5, yy + h * 0.5, w * 0.48, h * 0.44, 0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = 'rgba(255,250,235,0.22)';
+        g.beginPath();
+        g.ellipse(xx + w * 0.44, yy + h * 0.34, w * 0.30, h * 0.20, 0, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = 'rgba(56,50,42,0.52)';
+        g.lineWidth = 0.85;
+        g.beginPath();
+        g.ellipse(xx + w * 0.5, yy + h * 0.5, w * 0.48, h * 0.44, 0, 0, Math.PI * 2);
+        g.stroke();
+      };
+      for (let ry = 0; ry < S; ry += rowH) {
+        const stagger = ((ry / rowH) % 2) * 10;
+        for (let rx = 0; rx < S; rx += 20) {
+          const sx = rx + stagger + (r() - 0.5) * 2.0;
+          const sy = ry + (r() - 0.5) * 1.2;
+          const w = 16.5 + (r() - 0.5) * 2.2;
+          const h = 9.2 + (r() - 0.5) * 1.1;
+          const col = tones[Math.floor(r() * tones.length)];
+          const xs = sx + w > S ? [sx, sx - S] : (sx < 0 ? [sx, sx + S] : [sx]);
+          const ys = sy + h > S ? [sy, sy - S] : (sy < 0 ? [sy, sy + S] : [sy]);
+          for (let xi = 0; xi < xs.length; xi++) {
+            for (let yi = 0; yi < ys.length; yi++) drawCobble(xs[xi], ys[yi], w, h, col);
+          }
+        }
+      }
+      // лёгкие вкрапления мха между камнями
+      g.fillStyle = 'rgba(84,116,52,0.26)';
+      for (let i = 0; i < 28; i++) {
+        const mx = r() * S, my = r() * S;
+        g.beginPath(); g.ellipse(mx, my, 2.4, 1.4, 0, 0, 7); g.fill();
+      }
     }
     return g.createPattern(c, 'repeat');
   }
   function gpoly(ctx, pts) { ctx.beginPath(); pts.forEach((q, i) => { const p = iso(q[0], q[1]); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.closePath(); }
   function grect(ctx, x0, y0, x1, y1) { gpoly(ctx, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]); }
-  function buildGround(tier, civColor) {
+  function drawStoneSegment(ctx, x0, y0, x1, y1, halfW, cobblePat) {
+    const a = iso(x0, y0), b = iso(x1, y1);
+    const wPx = halfW * 38;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // мягкая травяно-земляная кромка вдоль каменной дорожки
+    ctx.strokeStyle = 'rgba(54,66,34,0.34)';
+    ctx.lineWidth = wPx + 10;
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    // каменный бордюр
+    ctx.strokeStyle = '#6c6558';
+    ctx.lineWidth = wPx + 4.5;
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    // полотно из брусчатки
+    ctx.strokeStyle = cobblePat;
+    ctx.lineWidth = wPx;
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    // светлый бордюрный кант
+    ctx.strokeStyle = 'rgba(242,235,218,0.22)';
+    ctx.lineWidth = Math.max(1.2, wPx * 0.22);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    ctx.restore();
+  }
+  function drawCircularFoundation(ctx, f, cobblePat) {
+    const p = iso(f.x, f.y);
+    const rx = f.radius * TW * 0.56;
+    const ry = rx * 0.50;
+    ctx.save();
+    // мягкая тень фундамента на траве
+    ctx.fillStyle = 'rgba(32,48,20,0.34)';
+    ctx.beginPath();
+    ctx.ellipse(p[0], p[1] + 2.5, rx + 6, ry + 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // внешний каменный бордюр
+    ctx.fillStyle = '#797164';
+    ctx.beginPath();
+    ctx.ellipse(p[0], p[1], rx + 2.5, ry + 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#534c42';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // основная круглая выкладка камнем (брусчатка)
+    ctx.fillStyle = cobblePat;
+    ctx.beginPath();
+    ctx.ellipse(p[0], p[1], rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // концентрические круги и радиальные швы каменной кладки
+    ctx.strokeStyle = 'rgba(66,58,48,0.48)';
+    ctx.lineWidth = 1.15;
+    const rings = f.t === 'cityhall' ? [0.84, 0.62, 0.38] : [0.76, 0.46];
+    rings.forEach((rk) => {
+      ctx.beginPath();
+      ctx.ellipse(p[0], p[1], rx * rk, ry * rk, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    // радиальные бордюрные плиты по окружности (эффект веерной каменной кладки)
+    const stones = Math.max(14, Math.min(32, Math.round(rx / 3.4)));
+    for (let i = 0; i < stones; i++) {
+      const ang = (i / stones) * Math.PI * 2;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      ctx.strokeStyle = 'rgba(58,52,44,0.46)';
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(p[0] + ca * rx * 0.76, p[1] + sa * ry * 0.76);
+      ctx.lineTo(p[0] + ca * (rx + 2), p[1] + sa * (ry + 1.2));
+      ctx.stroke();
+      // тёплый блик на каждом втором бордюрном камне
+      if (i % 2 === 0) {
+        ctx.fillStyle = 'rgba(248,242,226,0.18)';
+        ctx.beginPath();
+        ctx.ellipse(p[0] + ca * rx * 0.88, p[1] + sa * ry * 0.88, 3.0, 1.5, ang, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // внутренний светлый ободок и декоративный медальон у Ратуши/Монумента
+    ctx.strokeStyle = 'rgba(255,248,230,0.28)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(p[0], p[1] - 0.6, rx * 0.96, ry * 0.96, 0, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.stroke();
+    if (f.t === 'cityhall' || f.t === 'monument') {
+      ctx.strokeStyle = 'rgba(218,184,108,0.45)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(p[0], p[1], rx * 0.62, ry * 0.62, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function buildGround(tier, civColor, builtSet) {
     const c = document.createElement('canvas'); c.width = CW; c.height = CH;
     const ctx = c.getContext('2d');
     ctx.translate(ORX, ORY);
@@ -152,22 +387,38 @@
     const stroke = (w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath(); pts.forEach((p, i) => { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.stroke(); };
     stroke(164, 'rgba(66,108,42,0.40)'); stroke(134, '#c7ba88'); stroke(112, '#5998c9'); stroke(86, '#3d7db4'); stroke(48, '#2d6296');
     for (let i = 0; i < 120; i++) { const k = Math.floor(r() * pts.length), p = pts[k]; ctx.strokeStyle = 'rgba(255,255,255,' + (0.12 + r() * 0.18) + ')'; ctx.lineWidth = 1.4; const ox = (r() - 0.5) * 68; ctx.beginPath(); ctx.moveTo(p[0] + ox - 8, p[1] + (r() - 0.5) * 28); ctx.quadraticCurveTo(p[0] + ox, p[1] - 3 + (r() - 0.5) * 28, p[0] + ox + 8, p[1] + (r() - 0.5) * 28); ctx.stroke(); }
-    // дороги: мягкая травяная обочина, полотно, колеи
-    const dirt = texTile('dirt');
-    ROADSEG.forEach((sg) => { ctx.fillStyle = 'rgba(72,62,34,0.30)'; grect(ctx, Math.min(sg[0], sg[2]) - 0.74, Math.min(sg[1], sg[3]) - 0.74, Math.max(sg[0], sg[2]) + 0.74, Math.max(sg[1], sg[3]) + 0.74); ctx.fill(); });
-    ROADSEG.forEach((sg) => { ctx.fillStyle = dirt; grect(ctx, Math.min(sg[0], sg[2]) - 0.56, Math.min(sg[1], sg[3]) - 0.56, Math.max(sg[0], sg[2]) + 0.56, Math.max(sg[1], sg[3]) + 0.56); ctx.fill(); });
+    // каменные дороги и дорожки ко всем строениям из средневековой брусчатки
+    const cobble = texTile('cobble');
+    const hasBuilt = function (t, n) { return !builtSet || builtSet.has(t + ':' + n); };
+    // 1. Второстепенные каменные дорожки в кварталах
+    DIST_ROADS.forEach((sg) => drawStoneSegment(ctx, sg[0], sg[1], sg[2], sg[3], 0.42, cobble));
+    // 2. Подъездные каменные дорожки к каждому построенному строению
+    BUILDING_PATHS.forEach((bp) => { if (hasBuilt(bp.t, bp.n)) drawStoneSegment(ctx, bp.x0, bp.y0, bp.x1, bp.y1, 0.34, cobble); });
+    // 3. Главные каменные проспекты города
     ROADSEG.forEach((sg) => {
-      const ax = sg[0] !== sg[2];
-      [-0.2, 0.2].forEach((o) => {
-        const a = ax ? iso(Math.min(sg[0], sg[2]), sg[1] + o) : iso(sg[0] + o, Math.min(sg[1], sg[3])), b = ax ? iso(Math.max(sg[0], sg[2]), sg[1] + o) : iso(sg[0] + o, Math.max(sg[1], sg[3]));
-        ctx.strokeStyle = 'rgba(110,85,50,0.22)'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-      });
+      ctx.fillStyle = 'rgba(54,66,34,0.34)';
+      grect(ctx, Math.min(sg[0], sg[2]) - 0.72, Math.min(sg[1], sg[3]) - 0.72, Math.max(sg[0], sg[2]) + 0.72, Math.max(sg[1], sg[3]) + 0.72);
+      ctx.fill();
+      ctx.fillStyle = '#6c6558';
+      grect(ctx, Math.min(sg[0], sg[2]) - 0.62, Math.min(sg[1], sg[3]) - 0.62, Math.max(sg[0], sg[2]) + 0.62, Math.max(sg[1], sg[3]) + 0.62);
+      ctx.fill();
     });
-    // площадь у ратуши — брусчатка с декоративным бордюром
+    ROADSEG.forEach((sg) => {
+      ctx.fillStyle = cobble;
+      grect(ctx, Math.min(sg[0], sg[2]) - 0.52, Math.min(sg[1], sg[3]) - 0.52, Math.max(sg[0], sg[2]) + 0.52, Math.max(sg[1], sg[3]) + 0.52);
+      ctx.fill();
+    });
+    // парадная каменная тропа вдоль внутренней стороны крепостных стен (для ночного караула)
+    [[1.4, 1.4, 40.6, 1.4], [1.4, 1.4, 1.4, 40.6], [1.4, 40.6, 40.6, 40.6], [40.6, 1.4, 40.6, 40.6]].forEach((sg) => {
+      drawStoneSegment(ctx, sg[0], sg[1], sg[2], sg[3], 0.24, cobble);
+    });
+    // площадь у ратуши — декоративная брусчатка с бордюром
     ctx.fillStyle = 'rgba(54,48,38,0.42)'; grect(ctx, 17.2, 17.2, 24.8, 24.8); ctx.fill();
     ctx.fillStyle = texTile('stone'); grect(ctx, 17.4, 17.4, 24.6, 24.6); ctx.fill();
     ctx.strokeStyle = '#8b8374'; ctx.lineWidth = 3.2; grect(ctx, 17.4, 17.4, 24.6, 24.6); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,245,220,0.30)'; ctx.lineWidth = 1.2; grect(ctx, 17.6, 17.6, 24.4, 24.4); ctx.stroke();
+    // 4. Круглая каменная выкладка (фундамент) под КАЖДЫМ построенным строением
+    FOUNDATIONS.forEach((f) => { if (hasBuilt(f.t, f.n)) drawCircularFoundation(ctx, f, cobble); });
     // тень у подножия стен (изнутри и снаружи)
     const wallShadow = (x0, y0, x1, y1, al) => { ctx.fillStyle = 'rgba(24,38,16,' + (al || 0.22) + ')'; grect(ctx, x0, y0, x1, y1); ctx.fill(); };
     wallShadow(0, 0, 42, 1.15, 0.22); wallShadow(0, 0, 1.15, 42, 0.22);
@@ -613,17 +864,28 @@
     const wl = st.b.wall ? st.b.wall.l : 1;
     const tier = A.tierOf(wl);
     const civColor = D.CIVS[st.civ].color;
-    if (!City.ground || City.wallTier !== tier || City.civColor !== civColor) {
-      City.ground = buildGround(tier, civColor);
-      City.wallBack = buildWallBack(tier, civColor);
-      City.wallFront = buildWallFront(tier, civColor);
-      City.wallTier = tier; City.civColor = civColor;
-      TREES = insideTrees();
-      OUT_TREES = outsideTrees();
-      MEADOW_ACCENTS = buildMeadowAccents();
+    const builtSet = new Set();
+    for (const k in st.b) {
+      const b = st.b[k];
+      if (b && b.t && b.t !== 'wall') builtSet.add(b.t + ':' + (b.n || 1));
+    }
+    const builtKey = Array.from(builtSet).sort().join('|');
+    if (!City.ground || City.wallTier !== tier || City.civColor !== civColor || City._builtKey !== builtKey) {
+      City.ground = buildGround(tier, civColor, builtSet);
+      City._builtKey = builtKey;
+      if (City.wallTier !== tier || City.civColor !== civColor || !City.wallBack) {
+        City.wallBack = buildWallBack(tier, civColor);
+        City.wallFront = buildWallFront(tier, civColor);
+        City.wallTier = tier; City.civColor = civColor;
+        TREES = insideTrees();
+        OUT_TREES = outsideTrees();
+        MEADOW_ACCENTS = buildMeadowAccents();
+      }
     }
     const dt = Math.max(0, Math.min(0.1, t - (City._t || t)));
     City._t = t;
+    const cycle = City.getTimeOfDay(Date.now());
+    const isNightOnly = !!cycle.onlyWallGuards;
     const c = City.cam;
     ctx.fillStyle = '#5a8a3a'; ctx.fillRect(0, 0, W, H);
     ctx.save();
@@ -641,27 +903,36 @@
     ctx.drawImage(City.wallBack, -ORX, -ORY);
     const env = { P: A.P, spark: addSpark };
     // список объектов с глубиной
-    const items = [], late = [];
+    const items = [], late = [], guardLanterns = [];
     const list = City.buildingsList(st);
     City._list = list;
     const upg = {};
     st.bq.forEach((q) => { upg[q.bid] = q; });
     list.forEach((b) => items.push({ d: b.x + b.y, b: b }));
     TREES.forEach((tr) => { if (vis(tr.x, tr.y)) items.push({ d: tr.x + tr.y, tree: tr }); });
-    // прохожие, патрули, повозки
-    updateWalkers(dt, t);
-    City.walkers.forEach((wk) => walkerItems(wk).forEach((it) => { if (!vis(it.x, it.y)) return; (it.x > 42.4 || it.y > 42.4 ? late : items).push(it); }));
-    // куры у ферм
-    list.forEach((b) => {
-      if (b.t !== 'farm' || b.empty || !b.l) return;
-      for (let i = 0; i < 3; i++) {
-        const seed = b.n * 7 + i * 3;
-        const cx = b.x + 0.75 + i * 0.22, cy = b.y + 1.05 - i * 0.25;
-        const x = cx + Math.sin(t * 0.21 + seed) * 0.22, y = cy + Math.cos(t * 0.17 + seed * 2) * 0.16;
-        const vxx = Math.cos(t * 0.21 + seed) * 0.21 * 0.22 - (-Math.sin(t * 0.17 + seed * 2) * 0.17 * 0.16);
-        items.push({ d: x + y, x: x, y: y, critter: 'chicken', fx: vxx >= 0 ? 1 : -1, seed: seed });
+    // прохожие, всадники, повозки днём и ночные стражники с фонарями вдоль стен ночью
+    updateWalkers(dt, t, isNightOnly);
+    City.walkers.forEach((wk) => walkerItems(wk).forEach((it) => {
+      if (!vis(it.x, it.y)) return;
+      if (it.part === 'wallguard') {
+        const gp = iso(it.x, it.y);
+        guardLanterns.push({ x: gp[0], y: gp[1], id: wk.id });
       }
-    });
+      (it.x > 42.4 || it.y > 42.4 ? late : items).push(it);
+    }));
+    // куры у ферм (только днём и в сумерках)
+    if (!isNightOnly) {
+      list.forEach((b) => {
+        if (b.t !== 'farm' || b.empty || !b.l) return;
+        for (let i = 0; i < 3; i++) {
+          const seed = b.n * 7 + i * 3;
+          const cx = b.x + 0.75 + i * 0.22, cy = b.y + 1.05 - i * 0.25;
+          const x = cx + Math.sin(t * 0.21 + seed) * 0.22, y = cy + Math.cos(t * 0.17 + seed * 2) * 0.16;
+          const vxx = Math.cos(t * 0.21 + seed) * 0.21 * 0.22 - (-Math.sin(t * 0.17 + seed * 2) * 0.17 * 0.16);
+          items.push({ d: x + y, x: x, y: y, critter: 'chicken', fx: vxx >= 0 ? 1 : -1, seed: seed });
+        }
+      });
+    }
     items.sort((a, b) => a.d - b.d);
     for (const it of items) {
       if (it.tree) {
@@ -685,8 +956,8 @@
       if (A.drawBuildingAnim) A.drawBuildingAnim(ctx, spr, b.x, b.y, sc, t, env);
       spr.flags.forEach((f, i) => { const fp = A.P(b.x + f[0] * sc, b.y + f[1] * sc, f[2] * sc); A.drawFlag(ctx, fp[0], fp[1], 1, civColor, t, i + b.x); });
       if (!(window.G && window.G.lowGfx) || Math.random() < 0.5) spr.smoke.forEach((s) => { if (Math.random() < 0.04) City.particles.push({ x: b.x + s[0] * sc, y: b.y + s[1] * sc, z: s[2] * sc, life: 0, max: 2.5 + Math.random() * 1.5, r: 2 + Math.random() * 2, vx: 0.1 + Math.random() * 0.1 }); });
-      // работники у здания
-      if (spr.actors && spr.actors.length && c.z > 0.42) {
+      // работники у здания (ночью отдыхают — на улице остаются только стражники у стен)
+      if (!isNightOnly && spr.actors && spr.actors.length && c.z > 0.42) {
         spr.actors.forEach((a, i) => {
           const ap = A.P(b.x + a.x * sc, b.y + a.y * sc, 0);
           const look = PE.actorLook(a, b.t + b.n + ':' + i, civColor, b.t);
@@ -736,11 +1007,35 @@
       ctx.strokeStyle = 'rgba(255,230,120,' + (1 - k) + ')'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.ellipse(p[0], p[1], 30 + k * 60, (30 + k * 60) / 2, 0, 0, 7); ctx.stroke();
     });
-    // птицы
-    drawBirds(ctx, dt, t);
+    // птицы (днём и в сумерках)
+    if (!isNightOnly) drawBirds(ctx, dt, t);
     ctx.restore();
-    // облака (экранные)
-    drawClouds(ctx, W, H, t, dt);
+    // облака (экранные, мягко приглушаются ночью)
+    drawClouds(ctx, W, H, t, dt, 1 - (cycle.nightFactor || 0) * 0.65);
+    // атмосферная тонировка суток и уникальная подсветка всех зданий, стен и фонарей стражников
+    if (window.DayNight) {
+      window.DayNight.drawAtmosphereTint(ctx, W, H, cycle);
+      if (cycle.lampAlpha > 0.02 || cycle.nightFactor > 0.35 || guardLanterns.length) {
+        ctx.save();
+        ctx.translate(W / 2, H / 2); ctx.scale(c.z, c.z); ctx.translate(-c.x, -c.y);
+        window.DayNight.drawNightFireflies(ctx, t, cycle.nightFactor || 0, iso, vis);
+        if (cycle.lampAlpha > 0.02) {
+          for (let i = 0; i < list.length; i++) {
+            const b = list[i];
+            if (!b.empty && b.l > 0 && vis(b.x, b.y)) {
+              window.DayNight.drawBuildingNightLights(ctx, b, t, cycle.lampAlpha, A.P);
+            }
+          }
+          window.DayNight.drawWallNightLights(ctx, WALL_TOWERS, wallHeightForTier(tier), t, cycle.lampAlpha, A.P, vis);
+        }
+        const glAlpha = Math.max(0.75, cycle.lampAlpha || 0);
+        for (let i = 0; i < guardLanterns.length; i++) {
+          const gl = guardLanterns[i];
+          window.DayNight.drawGuardLanternHalo(ctx, gl.x, gl.y, t, glAlpha, gl.id);
+        }
+        ctx.restore();
+      }
+    }
     // оверлеи
     drawOverlays(ctx, W, H, t, st, now, list, upg);
   };
@@ -833,18 +1128,39 @@
   function facing(dx, dy) { const sx = dx - dy, sy = dx + dy; return { fx: sx >= 0 ? 1 : -1, back: sy < -0.01 }; }
   const ROLES = [['peasant', 30], ['woman', 24], ['farmer', 10], ['merchant', 7], ['child', 8], ['monk', 4], ['scholar', 4], ['noble', 3], ['miner', 4], ['smith', 3]];
   function pickRole() { let r = Math.random() * 97, acc = 0; for (const q of ROLES) { acc += q[1]; if (r < acc) return q[0]; } return 'peasant'; }
+  function spawnWallGuard(slotIdx) {
+    const civ = City.civColor || '#8d3b2f';
+    const pts = WALL_NIGHT_PATROLS[slotIdx % WALL_NIGHT_PATROLS.length];
+    const path = makePath(pts);
+    const look = PE.look('soldier', (slotIdx + 1) * 41 + 7, civ);
+    look.cape = civ;
+    look.plume = slotIdx % 2 === 0 ? '#e0b33e' : null;
+    const w = {
+      id: SEQ++,
+      kind: 'wallguard',
+      wallSlot: slotIdx,
+      path: path,
+      dist: ((slotIdx * 0.27 + 0.13) % 1) * path.total,
+      wait: 0,
+      spd: 0.48,
+      look: look,
+      civ: civ
+    };
+    City.walkers.push(w);
+  }
   function spawnWalker(t) {
     const civ = City.civColor || '#8d3b2f';
     const r = Math.random();
     const kinds = City.walkers.reduce((m, w) => { m[w.kind] = (m[w.kind] || 0) + 1; return m; }, {});
     let kind = 'person';
-    if (r < 0.1 && !kinds.patrol) kind = 'patrol';
-    else if (r < 0.24 && (kinds.cart || 0) < 2) kind = 'cart';
-    else if (r < 0.3 && !kinds.rider) kind = 'rider';
-    else if (r < 0.36 && !kinds.kids) kind = 'kids';
+    if (r < 0.09 && (kinds.patrol || 0) < 2) kind = 'patrol';
+    else if (r < 0.28 && (kinds.cart || 0) < 4) kind = 'cart';
+    else if (r < 0.42 && (kinds.rider || 0) < 3) kind = 'rider';
+    else if (r < 0.49 && (kinds.kids || 0) < 2) kind = 'kids';
     let pts;
     if (kind === 'patrol') pts = PATROLS[Math.floor(Math.random() * PATROLS.length)];
-    else if (kind === 'cart' || kind === 'rider') pts = CARTPATHS[Math.floor(Math.random() * CARTPATHS.length)];
+    else if (kind === 'cart') pts = CARTPATHS[Math.floor(Math.random() * CARTPATHS.length)];
+    else if (kind === 'rider') pts = RIDERPATHS[Math.floor(Math.random() * RIDERPATHS.length)];
     else { pts = WALKPATHS[Math.floor(Math.random() * WALKPATHS.length)]; if (Math.random() < 0.5) pts = pts.slice().reverse(); }
     const w = { id: SEQ++, kind: kind, path: makePath(pts), dist: 0, wait: 0, civ: civ };
     if (kind === 'person') {
@@ -852,7 +1168,7 @@
       w.spd = w.role === 'child' ? 1.05 : w.role === 'noble' ? 0.5 : 0.55 + Math.random() * 0.25;
       if (Math.random() < 0.18) w.dog = '#' + ['8a6a3a', '3a2a1a', 'd8c8a8', 'a07a4a'][Math.floor(Math.random() * 4)];
       // иногда останавливается поговорить/посмотреть
-      w.stops = Math.random() < 0.5 ? [w.path.total * (0.3 + Math.random() * 0.4)] : [];
+      w.stops = Math.random() < 0.45 ? [w.path.total * (0.3 + Math.random() * 0.4)] : [];
     } else if (kind === 'patrol') {
       w.n = 3 + Math.floor(Math.random() * 3); w.spd = 0.55;
       w.looks = []; for (let i = 0; i < w.n; i++) { const o = PE.look('soldier', w.id * 31 + i, civ); if (i === 0) { o.plume = '#d4a017'; o.cape = civ; } w.looks.push(o); }
@@ -861,18 +1177,35 @@
       w.horse = ['#7a4a26', '#5a3a22', '#e8e2d6', '#3a2a1e', '#a0703e'][Math.floor(Math.random() * 5)];
       w.driver = PE.look(Math.random() < 0.7 ? 'farmer' : 'peasant', w.id * 13, civ); w.driver.carry = null;
     } else if (kind === 'rider') {
-      w.spd = 1.15; w.horse = ['#3a2a1e', '#e8e2d6', '#7a4a26'][Math.floor(Math.random() * 3)];
+      w.spd = 1.15; w.horse = ['#3a2a1e', '#e8e2d6', '#7a4a26', '#5c3b20'][Math.floor(Math.random() * 4)];
       w.rider = PE.look(Math.random() < 0.5 ? 'noble' : 'soldier', w.id * 7, civ); w.rider.carry = null;
     } else if (kind === 'kids') {
       w.spd = 1.15; w.looks = [PE.look('child', w.id * 3, civ), PE.look('child', w.id * 3 + 1, civ)];
     }
     // начать не с края, а где-то на пути (чтобы сразу было оживлённо)
-    if (t < 3 || City.walkers.length < 6) w.dist = Math.random() * w.path.total * 0.7;
+    if (t < 4 || City.walkers.length < 12) w.dist = Math.random() * w.path.total * 0.78;
     City.walkers.push(w);
   }
-  function updateWalkers(dt, t) {
-    const target = (window.G && window.G.lowGfx) ? 10 : 18;
-    if (City.walkers.length < target && Math.random() < (City.walkers.length < 6 ? 0.25 : 0.03)) spawnWalker(t);
+  function updateWalkers(dt, t, onlyWallGuards) {
+    if (onlyWallGuards) {
+      // Ночью все горожане, повозки и всадники уходят с улиц — остаются ТОЛЬКО стражники с фонарями вдоль стен
+      City.walkers = City.walkers.filter((w) => w.kind === 'wallguard');
+      const haveSlots = new Set(City.walkers.map((w) => w.wallSlot));
+      for (let i = 0; i < WALL_NIGHT_PATROLS.length; i++) {
+        if (!haveSlots.has(i)) spawnWallGuard(i);
+      }
+      City.walkers.forEach((w) => {
+        w.dist = (w.dist + w.spd * (dt || 0)) % (w.path.total || 1);
+      });
+      return;
+    }
+    // Днём и в сумерках ночной караул сменяется оживлённым движением горожан, всадников и телег
+    if (City.walkers.some((w) => w.kind === 'wallguard')) {
+      City.walkers = City.walkers.filter((w) => w.kind !== 'wallguard');
+    }
+    const target = (window.G && window.G.lowGfx) ? 14 : 26;
+    while (City.walkers.length < Math.min(target, 12)) spawnWalker(t);
+    if (City.walkers.length < target && Math.random() < 0.06) spawnWalker(t);
     City.walkers = City.walkers.filter((w) => {
       if (w.wait > 0) { w.wait -= dt; return true; }
       const before = w.dist;
@@ -887,7 +1220,10 @@
   function walkerItems(w) {
     const out = [];
     const moving = w.wait <= 0;
-    if (w.kind === 'patrol') {
+    if (w.kind === 'wallguard') {
+      const p = pathAt(w.path, w.dist);
+      out.push({ wk: w, part: 'wallguard', x: p.x, y: p.y, dir: p, moving: true, d: p.x + p.y });
+    } else if (w.kind === 'patrol') {
       for (let i = 0; i < w.n; i++) {
         const d = w.dist - i * 0.42;
         if (d < 0 || d > w.path.total) continue;
@@ -920,6 +1256,10 @@
     const w = it.wk, p = iso(it.x, it.y), f = facing(it.dir.dx, it.dir.dy);
     const step = it.moving ? w.dist : null;
     switch (it.part) {
+      case 'wallguard': {
+        PE.person(ctx, p[0], p[1], w.look, { fx: f.fx, back: f.back, ph: step != null ? step * 10 : null, tool: 'lantern', armF: 1.05 + Math.sin(t * 2.5 + w.id) * 0.06, breath: t * 2 + w.id });
+        break;
+      }
       case 'person': {
         const o = w.look;
         PE.person(ctx, p[0], p[1], o, { fx: f.fx, back: f.back, ph: step != null ? step * (w.role === 'child' ? 13 : 10) : null, breath: t * 2 + w.id, blink: ((t + w.id) % 4) < 0.12, armF: step == null && (t + w.id) % 3 < 1.2 ? 0.9 + Math.sin(t * 6) * 0.3 : undefined, mouth: step == null && Math.sin(t * 12 + w.id) > 0.3 });
@@ -978,11 +1318,11 @@
     });
     return c;
   }
-  function drawClouds(ctx, W, H, t, dt) {
+  function drawClouds(ctx, W, H, t, dt, alphaMul) {
     if (!cloudSpr) cloudSpr = makeCloud();
     if (!City.clouds.length) for (let i = 0; i < 3; i++) City.clouds.push({ x: Math.random() * 1.5 - 0.3, y: Math.random() * 0.8, s: 0.8 + Math.random() * 0.8, v: 0.004 + Math.random() * 0.004 });
     ctx.save();
-    ctx.globalAlpha = 0.35;
+    ctx.globalAlpha = 0.35 * (alphaMul != null ? alphaMul : 1);
     City.clouds.forEach((cl) => {
       cl.x += cl.v * (dt || 1 / 60);
       if (cl.x > 1.3) { cl.x = -0.5; cl.y = Math.random() * 0.8; }
@@ -1213,6 +1553,15 @@
   City.WALL_BOUNDS = { L: 0, R: 42 };
   City.getInsideTrees = insideTrees;
   City.getOutsideTrees = outsideTrees;
+  City.getFoundations = function () { return FOUNDATIONS.slice(); };
+  City.getBuildingPaths = function () { return BUILDING_PATHS.slice(); };
+  City.getDistrictRoads = function () { return DIST_ROADS.slice(); };
+  City.getWallNightPatrols = function () { return WALL_NIGHT_PATROLS.slice(); };
+  City.getWalkers = function () { return City.walkers.slice(); };
+  City.stepWalkersForTest = function (onlyWallGuards, dt, t) {
+    updateWalkers(dt != null ? dt : 0.1, t != null ? t : 1, !!onlyWallGuards);
+    return City.walkers.slice();
+  };
 
   window.City = City;
 })();

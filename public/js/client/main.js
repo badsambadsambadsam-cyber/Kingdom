@@ -485,7 +485,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') { if (e.key === 'Escape') e.target.blur(); return; }
     if (!G.st) return;
-    if (e.key === 'Escape') { if ($('#confirm').classList.contains('show')) $('#confirm').classList.remove('show'); else if (UI.cur) UI.close(); else if (WMap.tpMode) WMap.tpMode = null; else UI.mapPopup(null); }
+    if (e.key === 'Escape') { const ca = $('#chest-anim-ov'); if (ca && ca.classList.contains('show')) { if (window.ChestArt) window.ChestArt.closeAnimation(); } else if ($('#confirm').classList.contains('show')) $('#confirm').classList.remove('show'); else if (UI.cur) UI.close(); else if (WMap.tpMode) WMap.tpMode = null; else UI.mapPopup(null); }
     else if (e.key === 'm' || e.key === 'ь') G.setView(G.view === 'city' ? 'map' : 'city');
     else if (e.key === 'Enter') UI.toggleChat(true);
   });

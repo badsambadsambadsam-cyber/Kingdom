@@ -239,6 +239,29 @@
         line(hx, hy + 1, hx + dx * 3, hy - 6, '#6d4c2f', 1);
         break;
       }
+      case 'lantern': {
+        // Кованый ручной фонарь ночного стражника с тёплым огоньком внутри
+        const lx = hx + dx * 2.4, ly = hy + dy * 1.4 + 2.2;
+        line(hx, hy, lx, ly - 2.6, '#3a2e25', 0.85);
+        // мягкий локальный ореол фонаря
+        const gr = ctx.createRadialGradient(lx, ly, 0.4, lx, ly, 6.2);
+        gr.addColorStop(0, 'rgba(255,245,175,0.85)');
+        gr.addColorStop(0.55, 'rgba(255,186,66,0.36)');
+        gr.addColorStop(1, 'rgba(255,140,30,0)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(lx, ly, 6.2, 0, TAU); ctx.fill();
+        // стеклянная колба со светом
+        ctx.fillStyle = '#ffe588';
+        ctx.fillRect(lx - 1.5, ly - 1.8, 3.0, 3.6);
+        ctx.fillStyle = '#fffce4';
+        ctx.beginPath(); ctx.arc(lx, ly - 0.1, 0.95, 0, TAU); ctx.fill();
+        // железная крышка, донышко и боковые прутья
+        ctx.fillStyle = '#2d251e';
+        ctx.beginPath(); ctx.moveTo(lx - 2.1, ly - 1.7); ctx.lineTo(lx, ly - 3.3); ctx.lineTo(lx + 2.1, ly - 1.7); ctx.closePath(); ctx.fill();
+        ctx.fillRect(lx - 1.9, ly + 1.7, 3.8, 0.9);
+        ctx.strokeStyle = '#3a3028'; ctx.lineWidth = 0.55;
+        ctx.strokeRect(lx - 1.5, ly - 1.8, 3.0, 3.6);
+        break;
+      }
       case 'greatsword': {
         const bx = hx + dx * 11.5, by = hy + dy * 11.5;
         // клинок двуручного меча

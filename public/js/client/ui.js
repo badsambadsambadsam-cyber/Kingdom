@@ -279,12 +279,39 @@
   };
 
   /* ------------------------------ очереди ------------------------------ */
+  UI.queuesCollapsed = (function () {
+    try { return localStorage.getItem('kg_qcol') === '1'; } catch (e) { return false; }
+  })();
+  UI.syncQueuesToggle = function (activeCount) {
+    const box = UI.$('#queues-box');
+    const btn = UI.$('#queues-toggle');
+    if (!box || !btn) return;
+    const col = !!UI.queuesCollapsed;
+    box.classList.toggle('collapsed', col);
+    const arr = btn.querySelector('.qarr');
+    if (arr) arr.textContent = col ? '▶' : '◀';
+    const tip = col ? 'Развернуть панель очередей' : 'Свернуть панель очередей';
+    btn.title = tip;
+    btn.setAttribute('aria-label', tip);
+    btn.setAttribute('aria-expanded', col ? 'false' : 'true');
+    const cnt = btn.querySelector('.qcnt');
+    if (cnt && typeof activeCount === 'number') {
+      cnt.style.display = col && activeCount > 0 ? '' : 'none';
+      cnt.textContent = activeCount > 0 ? String(activeCount) : '';
+    }
+  };
+  UI.actions.toggleQueues = function () {
+    UI.queuesCollapsed = !UI.queuesCollapsed;
+    try { localStorage.setItem('kg_qcol', UI.queuesCollapsed ? '1' : '0'); } catch (e) {}
+    UI.syncQueuesToggle(UI._lastActiveQueues || 0);
+  };
   UI.renderQueues = function () {
     const st = G.st;
-    const now = UI.now();
     const el = UI.$('#queues');
     let h = '';
+    let activeCount = 0;
     const row = (icon, label, q, target, extra) => {
+      activeCount++;
       const helpAsked = st.alliance && st.alliance.myHelps.includes(target);
       return '<div class="qrow" data-a="open" data-p="speedup" data-o=\'' + JSON.stringify({ target: target }) + '\'><img src="' + icon + '"><div class="qinfo"><span>' + esc(label) + '</span>' + UI.timer(q.end, q.start) + '</div>' +
         (st.alliance && !helpAsked ? '<button class="qbtn help" data-a="askHelp" data-target="' + target + '" title="Помощь альянса">🤝</button>' : '') +
@@ -301,6 +328,7 @@
     for (const bt in st.tq) { const q = st.tq[bt]; h += row(A.unitIcon(q.unit), D.UNITS[q.unit].name + ' ×' + fmt(q.n), q, 'train:' + bt); }
     if (st.hq) h += row(A.simpleIcon('heart', '#e57373'), 'Лечение', st.hq, 'heal');
     st.marches.forEach((m) => {
+      activeCount++;
       const rl = m.rally ? (st.rallies || []).find((r) => r.id === m.rally) : null;
       const label = { attack: 'Атака', gather: 'Сбор ресурсов', scout: 'Разведка', rallyjoin: 'Сбор альянса' }[m.kind] + ' · ' + ({ go: m.kind === 'rallyjoin' ? 'к лидеру' : 'в пути', gather: 'собирает', back: 'возврат', camp: 'ожидание', inrally: 'в бою' }[m.st] || '');
       let end = m.st === 'gather' ? m.gEnd : m.t1, start = m.st === 'gather' ? m.gStart : m.t0;
@@ -309,7 +337,9 @@
       h += '<div class="qrow march" data-a="mapGoto" data-x="' + Math.round(m.x1) + '" data-y="' + Math.round(m.y1) + '"><img src="' + (m.cmd ? A.portrait(m.cmd, 64) : A.simpleIcon('eye', '#90caf9')) + '"><div class="qinfo"><span>' + label + '</span>' + UI.timer(end, start) + '</div>' +
         (m.st !== 'back' && m.st !== 'inrally' && !(m.st === 'camp' && rl && rl.pid === st.id) ? '<button class="qbtn" data-a="recall" data-id="' + m.id + '" title="Отозвать">↩</button>' : '') + '</div>';
     });
+    UI._lastActiveQueues = activeCount;
     UI.morph(el, h);
+    UI.syncQueuesToggle(activeCount);
   };
   UI.actions.askHelp = (d) => UI.send('askHelp', { target: d.target }, 'Запрос помощи отправлен');
   UI.actions.recall = (d) => UI.send('recall', { id: d.id }, 'Отряд возвращается');
