@@ -58,3 +58,4 @@
 | Скриншот моб. #2 (Карта мира) | `yandex-games/screenshots/mobile/02_mobile_world_map_1080x1920.png` | PNG · 1080 × 1920 |
 | Скриншот моб. #3 (Командиры) | `yandex-games/screenshots/mobile/03_mobile_commanders_1080x1920.png` | PNG · 1080 × 1920 |
 | Скриншот моб. #4 (Таверна и сундуки) | `yandex-games/screenshots/mobile/04_mobile_tavern_1080x1920.png` | PNG · 1080 × 1920 |
+| Промо-видео (геймплей) | `yandex-games/promo_video_16x9.mp4` | MP4 (H.264) · 1280 × 720 (16:9) · 23.3 сек · 14.7 МБ |
