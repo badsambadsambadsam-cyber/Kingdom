@@ -118,113 +118,23 @@ PRAGMA busy_timeout = 5000;
 PRAGMA journal_mode = DELETE;
 PRAGMA synchronous = FULL;
 PRAGMA foreign_keys = ON;
-CREATE TABLE IF NOT EXISTS meta (
-  key   TEXT PRIMARY KEY,
-  value TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS accounts (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  name       TEXT NOT NULL,
-  name_key   TEXT NOT NULL UNIQUE,
-  pass_hash  TEXT NOT NULL,
-  salt       TEXT NOT NULL,
-  player_id  TEXT NOT NULL UNIQUE,
-  created_at INTEGER NOT NULL,
-  last_login INTEGER,
-  last_ip    TEXT
-);
-CREATE TABLE IF NOT EXISTS sessions (
-  token_hash TEXT PRIMARY KEY,
-  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL,
-  ip         TEXT
-);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, pass_hash TEXT NOT NULL, salt TEXT NOT NULL, player_id TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, last_login INTEGER, last_ip TEXT);
+CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, ip TEXT);
 CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account_id);
-CREATE TABLE IF NOT EXISTS players (
-  id          TEXT PRIMARY KEY,
-  name        TEXT NOT NULL,
-  is_bot      INTEGER NOT NULL DEFAULT 0,
-  civ         TEXT,
-  alliance_id TEXT,
-  city_hall   INTEGER,
-  power       INTEGER,
-  kill_points INTEGER,
-  x           INTEGER,
-  y           INTEGER,
-  last_seen   INTEGER,
-  updated_at  INTEGER,
-  data        TEXT NOT NULL
-);
+CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, is_bot INTEGER NOT NULL DEFAULT 0, civ TEXT, alliance_id TEXT, city_hall INTEGER, power INTEGER, kill_points INTEGER, x INTEGER, y INTEGER, last_seen INTEGER, updated_at INTEGER, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS players_power ON players(power DESC);
-CREATE TABLE IF NOT EXISTS alliances (
-  id         TEXT PRIMARY KEY,
-  name       TEXT,
-  tag        TEXT,
-  leader_id  TEXT,
-  members    INTEGER,
-  updated_at INTEGER,
-  data       TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS map_objects (
-  id   TEXT PRIMARY KEY,
-  kind TEXT,
-  x    INTEGER,
-  y    INTEGER,
-  lvl  INTEGER,
-  data TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS marches (
-  id        TEXT PRIMARY KEY,
-  player_id TEXT,
-  data      TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS rallies (
-  id   TEXT PRIMARY KEY,
-  data TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS market_orders (
-  id        TEXT PRIMARY KEY,
-  player_id TEXT,
-  is_bot    INTEGER NOT NULL DEFAULT 0,
-  side      TEXT,
-  res       TEXT,
-  price     INTEGER,
-  amount    INTEGER,
-  created   INTEGER,
-  data      TEXT NOT NULL
-);
+CREATE TABLE IF NOT EXISTS alliances (id TEXT PRIMARY KEY, name TEXT, tag TEXT, leader_id TEXT, members INTEGER, updated_at INTEGER, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS map_objects (id TEXT PRIMARY KEY, kind TEXT, x INTEGER, y INTEGER, lvl INTEGER, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS marches (id TEXT PRIMARY KEY, player_id TEXT, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rallies (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS market_orders (id TEXT PRIMARY KEY, player_id TEXT, is_bot INTEGER NOT NULL DEFAULT 0, side TEXT, res TEXT, price INTEGER, amount INTEGER, created INTEGER, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS market_orders_res ON market_orders(res, side, price);
-CREATE TABLE IF NOT EXISTS auction_lots (
-  id        TEXT PRIMARY KEY,
-  seller_id TEXT,
-  is_bot    INTEGER NOT NULL DEFAULT 0,
-  kind      TEXT,
-  item      TEXT,
-  qty       INTEGER,
-  bid       INTEGER,
-  bidder_id TEXT,
-  ends_at   INTEGER,
-  data      TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS chat (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  channel     TEXT NOT NULL,
-  alliance_id TEXT,
-  player_id   TEXT,
-  name        TEXT,
-  text        TEXT,
-  t           INTEGER
-);
+CREATE TABLE IF NOT EXISTS auction_lots (id TEXT PRIMARY KEY, seller_id TEXT, is_bot INTEGER NOT NULL DEFAULT 0, kind TEXT, item TEXT, qty INTEGER, bid INTEGER, bidder_id TEXT, ends_at INTEGER, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL, alliance_id TEXT, player_id TEXT, name TEXT, text TEXT, t INTEGER);
 CREATE INDEX IF NOT EXISTS chat_channel ON chat(channel, id);
-CREATE TABLE IF NOT EXISTS admin_log (
-  id      INTEGER PRIMARY KEY AUTOINCREMENT,
-  t       INTEGER NOT NULL,
-  ip      TEXT,
-  action  TEXT NOT NULL,
-  target  TEXT,
-  details TEXT
-);
+CREATE TABLE IF NOT EXISTS admin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, ip TEXT, action TEXT NOT NULL, target TEXT, details TEXT);
+CREATE TABLE IF NOT EXISTS yandex_accounts (yandex_id TEXT PRIMARY KEY, account_id INTEGER NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE, created_at INTEGER NOT NULL);
 `;
 
 function extractSnapshot(db) {
@@ -232,6 +142,7 @@ function extractSnapshot(db) {
     meta: safeReadTable(db, 'meta'),
     accounts: safeReadTable(db, 'accounts'),
     sessions: safeReadTable(db, 'sessions'),
+    yandex_accounts: safeReadTable(db, 'yandex_accounts'),
     players: safeReadTable(db, 'players'),
     alliances: safeReadTable(db, 'alliances'),
     map_objects: safeReadTable(db, 'map_objects'),
@@ -267,6 +178,11 @@ function writeSnapshot(db, snap) {
     for (const r of snap.sessions) {
       if (!r || !r.token_hash || !validAccIds.has(r.account_id)) continue;
       insSes.run(String(r.token_hash), r.account_id, Number(r.created_at) || Date.now(), Number(r.expires_at) || 0, r.ip || null);
+    }
+    const insYa = db.prepare('INSERT OR IGNORE INTO yandex_accounts (yandex_id, account_id, created_at) VALUES (?, ?, ?)');
+    for (const r of (snap.yandex_accounts || [])) {
+      if (!r || !r.yandex_id || !validAccIds.has(r.account_id)) continue;
+      insYa.run(String(r.yandex_id), r.account_id, Number(r.created_at) || Date.now());
     }
     const insPl = db.prepare('INSERT OR IGNORE INTO players (id, name, is_bot, civ, alliance_id, city_hall, power, kill_points, x, y, last_seen, updated_at, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     for (const r of snap.players) {
@@ -322,7 +238,7 @@ function writeSnapshot(db, snap) {
 
 function recoverDatabaseFile(file, existingDb) {
   if (isMemoryFile(file)) return { recovered: false, backup: null, counts: {} };
-  let snap = { meta: [], accounts: [], sessions: [], players: [], alliances: [], map_objects: [], marches: [], rallies: [], market_orders: [], auction_lots: [], chat: [], admin_log: [] };
+  let snap = { meta: [], accounts: [], sessions: [], yandex_accounts: [], players: [], alliances: [], map_objects: [], marches: [], rallies: [], market_orders: [], auction_lots: [], chat: [], admin_log: [] };
   let srcDb = existingDb || null;
   let openedHere = false;
   try {
@@ -433,6 +349,9 @@ class Store {
       accCount: q('SELECT COUNT(*) AS n FROM accounts'),
       accAll: q('SELECT id, name, player_id, created_at, last_login FROM accounts'),
       accDelByPlayer: q('DELETE FROM accounts WHERE player_id = ?'),
+      yaByYandexId: q('SELECT a.* FROM yandex_accounts y JOIN accounts a ON a.id = y.account_id WHERE y.yandex_id = ?'),
+      yaByAccId: q('SELECT yandex_id FROM yandex_accounts WHERE account_id = ?'),
+      yaLink: q('INSERT INTO yandex_accounts (yandex_id, account_id, created_at) VALUES (?, ?, ?) ON CONFLICT(yandex_id) DO UPDATE SET account_id = excluded.account_id'),
       sesCountAcc: q('SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?'),
       logIns: q('INSERT INTO admin_log (t, ip, action, target, details) VALUES (?, ?, ?, ?, ?)'),
       logList: q('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?'),
@@ -620,6 +539,9 @@ class Store {
   accountByName(name) { return this.st.accByName.get(String(name).trim().toLowerCase()) || null; }
   accountById(id) { return this.st.accById.get(id) || null; }
   accountByPlayer(pid) { return this.st.accByPlayer.get(pid) || null; }
+  accountByYandexId(yandexId) { return this.st.yaByYandexId.get(String(yandexId || '').trim()) || null; }
+  isYandexAccount(accId) { return !!this.st.yaByAccId.get(Number(accId)); }
+  linkYandexAccount(yandexId, accId, now) { this.st.yaLink.run(String(yandexId || '').trim(), Number(accId), Number(now) || Date.now()); }
   createAccount(name, hash, salt, pid, now, ip) {
     const r = this.st.accInsert.run(name, String(name).toLowerCase(), hash, salt, pid, now, now, ip || null);
     return Number(r.lastInsertRowid);

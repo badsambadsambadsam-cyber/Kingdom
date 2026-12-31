@@ -1345,7 +1345,7 @@
       const gp = City.toScreen(43.0, 21.9, 0, W, H);
       if (gp[0] > -200 && gp[0] < W + 200 && gp[1] > -100 && gp[1] < H + 100) {
         const wq = upg.wall;
-        if (labelsOn() || hov || z >= 0.45) City._wallTag = drawNameTag(ctx, gp[0], gp[1], 'Стена', wi.l, hov, !!wq);
+        if (labelsOn() || hov || z >= 0.45) City._wallTag = drawNameTag(ctx, gp[0], gp[1], (D.BUILDINGS.wall && D.BUILDINGS.wall.name) || 'Стена', wi.l, hov, !!wq);
         else City._wallTag = null;
         if (wq) drawProgress(ctx, gp[0], gp[1] - 26, wq, now);
         else if (ups.wall && City._wallTag) drawUpArrow(ctx, City._wallTag[2] + 9, gp[1], t);

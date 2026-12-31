@@ -34,6 +34,7 @@ try {
 const Data = require('./public/js/shared/data.js');
 const createAdmin = require('./admin.js');
 const Engine = require('./public/js/shared/engine.js');
+const YandexAuth = require('./public/js/shared/yandex-auth.js');
 const { MySqlStore, getMySqlConfig, formatProbeError } = require('./db-mysql.js');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -202,12 +203,69 @@ function register(name, pass, civ, ip) {
 function login(name, pass, ip) {
   if (tooMany(ip)) return { error: 'Слишком много неудачных попыток. Подождите 10 минут.' };
   const acc = store.accountByName(String(name || '').trim());
-  if (!acc) { failed(ip); return { error: 'Неверное имя или пароль' }; }
+  if (!acc || (store.isYandexAccount && store.isYandexAccount(acc.id))) { failed(ip); return { error: 'Неверное имя или пароль' }; }
   const h = hashPass(pass, acc.salt);
   if (!crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(acc.pass_hash, 'hex'))) { failed(ip); return { error: 'Неверное имя или пароль' }; }
   fails.delete(ip);
   store.touchLogin(acc.id, Date.now(), ip);
   return { pid: acc.player_id, token: issueToken(acc.id, ip), name: acc.name, acc: acc.id };
+}
+// ограничение создания новых аккаунтов Яндекс Игр с одного IP (не более 12 в час)
+const yandexCreates = new Map();
+function tooManyYandexCreates(ip) {
+  const now = Date.now();
+  const list = (yandexCreates.get(ip) || []).filter((t) => now - t < 3600000);
+  if (!list.length) yandexCreates.delete(ip);
+  else yandexCreates.set(ip, list);
+  return list.length >= 12;
+}
+function recordYandexCreate(ip) {
+  const now = Date.now();
+  const list = (yandexCreates.get(ip) || []).filter((t) => now - t < 3600000);
+  list.push(now);
+  yandexCreates.set(ip, list);
+}
+function loginYandex(yandexId, displayName, civ, ip, lang) {
+  const v = YandexAuth.validateYandexId(yandexId);
+  if (v.error) return { error: v.error };
+  const existing = store.accountByYandexId ? store.accountByYandexId(v.id) : null;
+  if (existing && world.players[existing.player_id]) {
+    store.touchLogin(existing.id, Date.now(), ip);
+    return { pid: existing.player_id, token: issueToken(existing.id, ip), name: existing.name, acc: existing.id, yandex: true };
+  }
+  if (!Engine.gcfg(world).game.register) return { error: 'Регистрация новых правителей временно закрыта' };
+  if (tooManyYandexCreates(ip)) return { error: 'Слишком много новых профилей с одного адреса. Попробуйте позже.' };
+
+  const isTaken = (candidate) => {
+    const low = String(candidate || '').trim().toLowerCase();
+    if (!low) return true;
+    if (store.accountByName(low)) return true;
+    for (const p of Object.values(world.players)) {
+      if (String(p.name || '').toLowerCase() === low) return true;
+    }
+    return false;
+  };
+  const seedBuf = crypto.createHash('sha256').update(v.id).digest();
+  const seedNum = seedBuf.readUInt16BE(0);
+  const resolvedLang = YandexAuth.resolveLanguage(lang, null, 'ru');
+  const name = YandexAuth.pickUniqueRulerName(displayName, resolvedLang, isTaken, seedNum);
+  const chosenCiv = Data.CIVS[civ] ? civ : 'rome';
+  const salt = crypto.randomBytes(16).toString('hex');
+  const randomSecret = crypto.randomBytes(32).toString('hex');
+  const now = Date.now();
+  const pid = Engine.createPlayer(world, { name: name, civ: chosenCiv, now: now });
+  let accId;
+  try {
+    accId = store.createAccount(name, hashPass(randomSecret, salt), salt, pid, now, ip);
+    if (store.linkYandexAccount) store.linkYandexAccount(v.id, accId, now);
+  } catch (e) {
+    delete world.players[pid];
+    return { error: 'Не удалось создать профиль правителя. Попробуйте ещё раз.' };
+  }
+  recordYandexCreate(ip);
+  saveWorld();
+  console.log('[яндекс-вход] создан правитель ' + name + ' (' + pid + ')');
+  return { pid: pid, token: issueToken(accId, ip), name: name, acc: accId, yandex: true, isNew: true };
 }
 function byToken(token, ip) {
   if (!token) return null;
@@ -386,15 +444,17 @@ function handle(s, msg) {
     let r;
     if (msg.mode === 'register') r = register(msg.name, msg.pass, msg.civ, s.ip);
     else if (msg.mode === 'token') r = byToken(msg.token, s.ip) || { error: 'Сессия устарела, войдите заново' };
+    else if (msg.mode === 'yandex') r = loginYandex(msg.yandexId, msg.name, msg.civ, s.ip, msg.lang);
     else r = login(msg.name, msg.pass, s.ip);
     if (r.error) { s.conn.send({ t: 'auth', ok: false, error: r.error }); return; }
     if (!world.players[r.pid]) { s.conn.send({ t: 'auth', ok: false, error: 'Правитель не найден в базе' }); return; }
     const bt = banned(world.players[r.pid]);
     if (bt) { if (r.token) store.dropSession(tokenHash(r.token)); s.conn.send({ t: 'auth', ok: false, error: bt, banned: true }); return; }
     s.pid = r.pid; s.token = r.token; s.acc = r.acc || (store.accountByPlayer(r.pid) || {}).id;
+    const isYa = !!(r.yandex || (store.isYandexAccount && store.isYandexAccount(s.acc)));
     Engine.touchPlayer(world, s.pid, Date.now());
     refreshOnline();
-    s.conn.send({ t: 'auth', ok: true, token: r.token, pid: r.pid, name: world.players[r.pid].name, world: Engine.worldMeta(world), online: world._online.size });
+    s.conn.send({ t: 'auth', ok: true, token: r.token, pid: r.pid, name: world.players[r.pid].name, yandex: isYa, world: Engine.worldMeta(world), online: world._online.size });
     s.lastState = '';
     pushState(s, true);
     flushEvents();
@@ -415,7 +475,8 @@ function handle(s, msg) {
     const acc = s.acc && store.accountById(s.acc);
     let res = { ok: false, error: 'Учётная запись не найдена' };
     if (acc) {
-      if (hashPass(msg.old, acc.salt) !== acc.pass_hash) res = { ok: false, error: 'Текущий пароль указан неверно' };
+      if (store.isYandexAccount && store.isYandexAccount(acc.id)) res = { ok: false, error: 'Для профиля Яндекс Игр смена пароля не требуется' };
+      else if (hashPass(msg.old, acc.salt) !== acc.pass_hash) res = { ok: false, error: 'Текущий пароль указан неверно' };
       else if (String(msg.pass || '').length < 6) res = { ok: false, error: 'Новый пароль должен быть не короче 6 символов' };
       else {
         const salt = crypto.randomBytes(16).toString('hex');
@@ -552,7 +613,11 @@ function handleHttp(req, res) {
   if (!file.startsWith(PUBLIC + path.sep) && file !== PUBLIC) { res.writeHead(403); res.end('403'); return; }
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('404 — не найдено'); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    const ext = path.extname(file).toLowerCase();
+    const cache = /^\.(webp|jpe?g|png|svg|ico)$/.test(ext) ? 'public, max-age=604800' : 'no-cache';
+    const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache };
+    if (/^\.(css|js|webp|jpe?g|png|svg|ico|json)$/.test(ext)) headers['Access-Control-Allow-Origin'] = '*';
+    res.writeHead(200, headers);
     res.end(buf);
   });
 }

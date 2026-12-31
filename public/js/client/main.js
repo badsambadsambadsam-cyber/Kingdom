@@ -10,9 +10,11 @@
 
   const G = window.G = {
     net: null, st: null, meta: null, timeOffset: 0, view: 'city', floaters: [],
-    sound: lsGet('kg_sound') !== '0', lowGfx: lsGet('kg_low') === '1', labels: lsGet('kg_labels') !== '0', chatUnread: 0
+    sound: lsGet('kg_sound') !== '0', lowGfx: lsGet('kg_low') === '1', labels: lsGet('kg_labels') !== '0', chatUnread: 0,
+    isYandex: false, ysdk: null, yaPlayer: null, _timers: []
   };
   const $ = (s) => document.querySelector(s);
+  const T = (k, v) => (window.I18N ? window.I18N.t(k, v) : k);
 
   /* ------------------------------ иконки навигации ------------------------------ */
   const ICON = {
@@ -32,11 +34,11 @@
   const svg = (k) => A.navIcon ? '<i class="nico"><img src="' + A.navIcon(NAVK[k] || k) + '" alt=""></i>' : '<svg viewBox="0 0 24 24" width="24" height="24">' + ICON[k] + '</svg>';
   function buildNav() {
     const nav = $('#nav');
-    const items = [['toggleView', 'map', 'Карта', null, 'viewBtn'], ['open:cmds', 'crown', 'Командиры', 'cmds'], ['open:items', 'bag', 'Предметы'], ['open:tavern', 'mug', 'Таверна'],
-      ['open:market', 'market', 'Рынок'], ['open:alliance', 'shield', 'Альянс', 'alliance'], ['open:mail', 'mail', 'Почта', 'mail'], ['open:quests', 'scroll', 'Задания', 'quests'], ['toggleChat', 'chat', 'Чат', 'chat'], ['moreMenu', 'menu', 'Ещё']];
+    const items = [['toggleView', G.view === 'map' ? 'city' : 'map', G.view === 'map' ? T('nav_city') : T('nav_map'), null, 'viewBtn'], ['open:cmds', 'crown', T('nav_cmds'), 'cmds'], ['open:items', 'bag', T('nav_items')], ['open:tavern', 'mug', T('nav_tavern')],
+      ['open:market', 'market', T('nav_market')], ['open:alliance', 'shield', T('nav_alliance'), 'alliance'], ['open:mail', 'mail', T('nav_mail'), 'mail'], ['open:quests', 'scroll', T('nav_quests'), 'quests'], ['toggleChat', 'chat', T('nav_chat'), 'chat'], ['moreMenu', 'menu', T('nav_more')]];
     nav.innerHTML = items.map((it) => {
       const parts = it[0].split(':');
-      return '<button ' + (it[4] ? 'id="' + it[4] + '" ' : '') + 'data-a="' + parts[0] + '"' + (parts[1] ? ' data-p="' + parts[1] + '"' : '') + '>' + svg(it[1]) + '<span>' + it[2] + '</span>' + (it[3] ? '<b class="badge" data-badge="' + it[3] + '" style="display:none"></b>' : '') + '</button>';
+      return '<button ' + (it[4] ? 'id="' + it[4] + '" ' : '') + 'data-a="' + parts[0] + '"' + (parts[1] ? ' data-p="' + parts[1] + '"' : '') + '>' + svg(it[1]) + '<span>' + UI.esc(it[2]) + '</span>' + (it[3] ? '<b class="badge" data-badge="' + it[3] + '" style="display:none"></b>' : '') + '</button>';
     }).join('');
   }
   UI.actions.toggleView = () => G.setView(G.view === 'city' ? 'map' : 'city');
@@ -204,37 +206,240 @@
     } catch (e) { return false; }
   }
   G.logout = async function () {
+    if (G.isYandex) return;
     if (G.net && G.net.mode === 'online') { try { await G.net.request('logout', {}); } catch (e) { /* */ } lsDel('kg_token'); }
     if (G.net) G.net.close();
     location.reload();
   };
 
+  /* ============================== ЯНДЕКС ИГРЫ ============================== */
+  const isYandexEnv = !!(window.KG_YANDEX || CFG.yandex || typeof window.YaGames !== 'undefined');
+  G.isYandex = isYandexEnv;
+  let yaReadySent = false;
+  let yaGameplayOn = false;
+  function notifyYandexReady() {
+    if (yaReadySent) return;
+    yaReadySent = true;
+    try {
+      if (G.ysdk && G.ysdk.features && G.ysdk.features.LoadingAPI && typeof G.ysdk.features.LoadingAPI.ready === 'function') {
+        G.ysdk.features.LoadingAPI.ready();
+      }
+    } catch (e) { /* */ }
+  }
+  function notifyYandexGameplay(start) {
+    if (!G.ysdk || !G.ysdk.features || !G.ysdk.features.GameplayAPI) return;
+    try {
+      if (start && !yaGameplayOn && typeof G.ysdk.features.GameplayAPI.start === 'function') {
+        yaGameplayOn = true;
+        G.ysdk.features.GameplayAPI.start();
+      } else if (!start && yaGameplayOn && typeof G.ysdk.features.GameplayAPI.stop === 'function') {
+        yaGameplayOn = false;
+        G.ysdk.features.GameplayAPI.stop();
+      }
+    } catch (e) { /* */ }
+  }
+  function hideBootSplash() {
+    const boot = $('#ya-boot');
+    if (boot) boot.remove();
+  }
+  function getFallbackYandexId() {
+    let id = lsGet('kg_ya_guest_id');
+    if (!id || id.length < 12) {
+      const rnd = (window.crypto && window.crypto.getRandomValues)
+        ? Array.from(window.crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')
+        : (Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 24);
+      id = 'yg_' + rnd;
+      lsSet('kg_ya_guest_id', id);
+    }
+    return id;
+  }
+  function renderYandexLoading(stepKey) {
+    hideBootSplash();
+    const el = $('#login');
+    el.innerHTML = '<div class="lbox"><div class="logo"><h1>' + UI.esc(T('title')) + '</h1><p>' + UI.esc(T('subtitle')) + '</p></div>' +
+      '<div class="ya-status"><div class="ya-spin" aria-hidden="true"></div><h3>' + UI.esc(T('loadingTitle')) + '</h3><p class="muted">' + UI.esc(T(stepKey || 'loadingYandexPlayer')) + '</p></div></div>';
+    el.classList.add('show');
+  }
+  function startYandexOfflineFallback() {
+    hideBootSplash();
+    if (G.net) { try { G.net.close(); } catch (e) { /* */ } }
+    const save = window.Net.LocalNet.hasSave();
+    const rawName = G.yaPlayer && typeof G.yaPlayer.getName === 'function' ? G.yaPlayer.getName() : '';
+    const lang = window.I18N ? window.I18N.lang : 'ru';
+    const rulerName = (window.YandexAuth && window.YandexAuth.pickUniqueRulerName)
+      ? window.YandexAuth.pickUniqueRulerName(rawName, lang, () => false, Math.floor(Math.random() * 9000 + 1000))
+      : (lang === 'en' ? 'Ruler' : 'Правитель');
+    startOffline(rulerName, 'rome', !!save);
+    setTimeout(() => { UI.toast(T('offlineStarted'), 'info'); }, 450);
+  }
+  function renderHostError(host, reason) {
+    hideBootSplash();
+    notifyYandexReady();
+    const el = $('#login');
+    const cleanHost = host || defaultServer() || 'kingdomgame.ru';
+    el.innerHTML = '<div class="lbox"><div class="logo"><h1>' + UI.esc(T('title')) + '</h1></div>' +
+      '<div class="host-err"><h2>' + UI.esc(T('hostErrorTitle')) + '</h2>' +
+      '<p>' + UI.esc(T('hostErrorDesc', { host: cleanHost })) + '</p>' +
+      (reason ? '<div class="host-err-reason">' + UI.esc(T('hostErrorDetail', { reason: reason })) + '</div>' : '') +
+      '<div class="host-err-acts">' +
+      '<button type="button" class="btn gold big" id="yaRetryBtn">' + UI.esc(T('btnRetry')) + '</button>' +
+      '<button type="button" class="btn blue big" id="yaReloadBtn">' + UI.esc(T('btnReload')) + '</button>' +
+      '<button type="button" class="btn green big" id="yaOfflineBtn">' + UI.esc(T('btnOffline')) + '</button>' +
+      '</div><p class="muted small">' + UI.esc(T('offlineHint')) + '</p></div></div>';
+    el.classList.add('show');
+    const retry = $('#yaRetryBtn');
+    const reload = $('#yaReloadBtn');
+    const offline = $('#yaOfflineBtn');
+    if (retry) retry.onclick = () => startYandexFlow();
+    if (reload) reload.onclick = () => location.reload();
+    if (offline) offline.onclick = () => startYandexOfflineFallback();
+  }
+  async function initYandexSdk() {
+    if (G.ysdk) return G.ysdk;
+    if (window.KG_YSDK) { G.ysdk = window.KG_YSDK; return G.ysdk; }
+    if (window.KG_YANDEX_READY && typeof window.KG_YANDEX_READY.then === 'function') {
+      try { G.ysdk = await window.KG_YANDEX_READY; return G.ysdk; } catch (e) { return null; }
+    }
+    if (typeof window.YaGames !== 'undefined' && typeof window.YaGames.init === 'function') {
+      try {
+        G.ysdk = await window.YaGames.init();
+        window.KG_YSDK = G.ysdk;
+        return G.ysdk;
+      } catch (e) { return null; }
+    }
+    return null;
+  }
+  async function startYandexFlow() {
+    renderYandexLoading('loadingYandexSdk');
+    const ysdk = await initYandexSdk();
+    // Требование 2.14 Яндекс Игр: считываем язык строго из ysdk.environment.i18n.lang при запуске
+    let sdkLang = '';
+    try {
+      if (ysdk && ysdk.environment && ysdk.environment.i18n && ysdk.environment.i18n.lang) {
+        sdkLang = String(ysdk.environment.i18n.lang);
+      }
+    } catch (e) { /* */ }
+    if (window.I18N) window.I18N.detect(sdkLang);
+    renderChrome();
+    renderYandexLoading('loadingYandexPlayer');
+
+    // Получаем игрока без запроса внешней авторизации ({ scopes: false })
+    let yandexId = '';
+    let displayName = '';
+    try {
+      if (ysdk && typeof ysdk.getPlayer === 'function') {
+        const player = await ysdk.getPlayer({ scopes: false });
+        G.yaPlayer = player;
+        if (player && typeof player.getUniqueID === 'function') yandexId = String(player.getUniqueID() || '').trim();
+        if (player && typeof player.getName === 'function') displayName = String(player.getName() || '').trim();
+      }
+    } catch (e) { /* перейдём к локальному устойчивому ID без запроса логина/пароля */ }
+    if (!yandexId || yandexId.length < 8) yandexId = getFallbackYandexId();
+
+    const server = defaultServer() || 'kingdomgame.ru';
+    const url = wsUrl(server);
+    const net = new window.Net.OnlineNet(url);
+    try {
+      await net.connect(10000);
+    } catch (e) {
+      renderHostError(server, e && e.message ? e.message : T('connLost'));
+      return;
+    }
+    const r = await net.auth({
+      mode: 'yandex',
+      yandexId: yandexId,
+      name: displayName,
+      lang: window.I18N ? window.I18N.lang : 'ru'
+    });
+    if (!r.ok) {
+      net.close();
+      renderHostError(server, r.error || T('connLost'));
+      return;
+    }
+    attach(net);
+  }
+  UI.actions.yaReconnectOnline = () => {
+    UI.close();
+    if (G.net) { try { G.net.close(); } catch (e) { /* */ } }
+    $('#hud').classList.add('hidden');
+    startYandexFlow();
+  };
+
   /* ============================== ПОДКЛЮЧЕНИЕ ============================== */
+  function renderConnBar(msg) {
+    const box = $('#conn');
+    if (!box) return;
+    box.innerHTML = '<span class="conn-msg">' + UI.esc(msg || T('connLost')) + '</span>' +
+      '<span class="conn-acts">' +
+      '<button type="button" class="btn small gold" id="connRetry">' + UI.esc(T('connRetry')) + '</button>' +
+      '<button type="button" class="btn small" id="connReload">' + UI.esc(T('connReload')) + '</button>' +
+      (G.isYandex ? '<button type="button" class="btn small green" id="connOffline">' + UI.esc(T('connOffline')) + '</button>' : '') +
+      '</span>';
+    const rBtn = $('#connRetry');
+    const relBtn = $('#connReload');
+    const offBtn = $('#connOffline');
+    if (rBtn) rBtn.onclick = () => {
+      if (G.net && typeof G.net.reconnectNow === 'function') {
+        renderConnBar(T('reconnecting'));
+        G.net.reconnectNow();
+      } else if (G.isYandex) {
+        startYandexFlow();
+      }
+    };
+    if (relBtn) relBtn.onclick = () => location.reload();
+    if (offBtn) offBtn.onclick = () => { box.classList.remove('show'); startYandexOfflineFallback(); };
+  }
+
   function attach(net) {
+    G._timers.forEach((id) => clearInterval(id));
+    G._timers = [];
     G.net = net;
     G.meta = net.meta;
     WMap.setMeta(G.meta);
+    firstState = true;
     net.on('state', onState);
     net.on('event', onEvent);
-    net.on('close', () => { if (net.mode === 'online') $('#conn').classList.add('show'); });
+    net.on('close', () => {
+      if (net.mode === 'online' && !net.closedByUser) {
+        renderConnBar(T('connLost'));
+        $('#conn').classList.add('show');
+      }
+    });
     net.on('open', () => $('#conn').classList.remove('show'));
-    net.on('authfail', (err) => { lsDel('kg_token'); try { sessionStorage.setItem('kg_kick', err || 'Сессия завершена, войдите снова'); } catch (e) { /* */ } location.reload(); });
+    net.on('authfail', (err) => {
+      if (G.isYandex) {
+        $('#conn').classList.remove('show');
+        $('#hud').classList.add('hidden');
+        renderHostError(defaultServer() || 'kingdomgame.ru', err || T('connLost'));
+        return;
+      }
+      lsDel('kg_token');
+      try { sessionStorage.setItem('kg_kick', err || 'Сессия завершена, войдите снова'); } catch (e) { /* */ }
+      location.reload();
+    });
     // отключение администратором (бан, смена пароля, кик) — на экран входа с причиной
     net.on('kicked', (m) => {
       if (m.soft) { UI.toast(m.text, 'bad'); return; }
+      if (G.isYandex) {
+        $('#conn').classList.remove('show');
+        $('#hud').classList.add('hidden');
+        renderHostError(defaultServer() || 'kingdomgame.ru', m.text || T('connLost'));
+        return;
+      }
       lsDel('kg_token');
       try { sessionStorage.setItem('kg_kick', m.text || 'Вы отключены от сервера'); } catch (e) { /* */ }
       setTimeout(() => location.reload(), 200);
     });
     G.onlineN = net.online || (net.mode === 'online' ? 1 : 0);
     net.on('online', (n) => { G.onlineN = n; if (G.st) UI.renderHUD(); });
+    hideBootSplash();
     $('#login').classList.remove('show');
     $('#hud').classList.remove('hidden');
     resize();
     if (!G.loopOn) { G.loopOn = true; requestAnimationFrame(loop); }
-    setInterval(() => { UI.tickTimers(); if (G.st) { UI.renderQueuesLight(); } }, 250);
-    setInterval(() => { if (G.st) UI.renderHUD(); }, 1000);
-    setInterval(() => { if (G.view === 'map') G.fetchMap(false); }, 2000);
+    G._timers.push(setInterval(() => { UI.tickTimers(); if (G.st) { UI.renderQueuesLight(); } }, 250));
+    G._timers.push(setInterval(() => { if (G.st) UI.renderHUD(); }, 1000));
+    G._timers.push(setInterval(() => { if (G.view === 'map') G.fetchMap(false); }, 2000));
   }
   UI.renderQueuesLight = function () { /* таймеры обновляются UI.tickTimers */ };
 
@@ -248,6 +453,10 @@
       City.focus('cityhall');
       if (window.innerWidth < 700) { City.cam.z = 0.7; WMap.cam.z = 0.5; }
       WMap.centerOn(p.x, p.y);
+      if (G.isYandex) {
+        notifyYandexReady();
+        notifyYandexGameplay(true);
+      }
     }
     UI.renderHUD();
     UI.refresh();
@@ -319,7 +528,7 @@
     G.view = v;
     document.body.classList.toggle('map', v === 'map');
     const b = $('#viewBtn');
-    if (b) b.innerHTML = svg(v === 'city' ? 'map' : 'city') + '<span>' + (v === 'city' ? 'Карта' : 'Город') + '</span>';
+    if (b) b.innerHTML = svg(v === 'city' ? 'map' : 'city') + '<span>' + UI.esc(v === 'city' ? T('nav_map') : T('nav_city')) + '</span>';
     UI.mapPopup(null);
     WMap.sel = null;
     if (v === 'map') G.fetchMap(true);
@@ -500,21 +709,27 @@
   UI.actions.zoomOut = () => { cam().z /= 1.25; clampCam(); };
 
   /* ============================== СТАРТ ============================== */
-  buildNav();
-  $('#maptools').innerHTML = '<button class="btn small" data-a="mapHome" title="К моему городу">⌂ Домой</button>' +
-    '<span class="mt-go">X <input id="gotoX" type="number" min="0"> Y <input id="gotoY" type="number" min="0"><button class="btn small" data-a="mapGo">➤</button></span>' +
-    '<span class="mt-find">Варвары <select id="findLvl">' + Array.from({ length: D.BARB_MAX }, (_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + '</option>').join('') + '</select><button class="btn small" data-a="findBarb">Найти</button></span>' +
-    '<span class="mt-find">' + ['food', 'wood', 'stone', 'gold', 'gems'].map((r) => '<button class="btn small icon" data-a="findNode" data-res="' + r + '" title="Найти: ' + D.NODES[r].name + '"><img class="ri" src="' + A.resIcon(r) + '"></button>').join('') + '</span>';
-  $('#zoom').innerHTML =
-    '<button class="btn small" data-a="zoomIn" aria-label="Приблизить" title="Приблизить">+</button>' +
-    '<button class="btn small" data-a="zoomOut" aria-label="Отдалить" title="Отдалить">−</button>' +
-    '<button class="btn small zoom-home" id="zoomHome" data-a="mapHome" aria-label="К моему городу" title="К моему городу">' +
-    '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">' +
-    '<circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/>' +
-    '<path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
-    '<circle cx="12" cy="12" r="2.6" fill="currentColor"/>' +
-    '</svg></button>';
-  $('#more').innerHTML = [['army', 'Армия'], ['ranking', 'Рейтинг'], ['shop', 'Лавка'], ['vip', 'VIP'], ['profile', 'Правитель'], ['cityinfo', 'Обзор города'], ['settings', 'Настройки']].map((m) => '<button data-a="moreOpen" data-p="' + m[0] + '">' + m[1] + '</button>').join('');
+  function renderChrome() {
+    buildNav();
+    $('#maptools').innerHTML = '<button class="btn small" data-a="mapHome" title="' + UI.esc(T('map_home_title')) + '">' + UI.esc(T('map_home')) + '</button>' +
+      '<span class="mt-go">X <input id="gotoX" type="number" min="0"> Y <input id="gotoY" type="number" min="0"><button class="btn small" data-a="mapGo">➤</button></span>' +
+      '<span class="mt-find">' + UI.esc(T('map_barbs')) + ' <select id="findLvl">' + Array.from({ length: D.BARB_MAX }, (_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + '</option>').join('') + '</select><button class="btn small" data-a="findBarb">' + UI.esc(T('map_find')) + '</button></span>' +
+      '<span class="mt-find">' + ['food', 'wood', 'stone', 'gold', 'gems'].map((r) => '<button class="btn small icon" data-a="findNode" data-res="' + r + '" title="' + UI.esc(T('map_find') + ': ' + D.NODES[r].name) + '"><img class="ri" src="' + A.resIcon(r) + '"></button>').join('') + '</span>';
+    $('#zoom').innerHTML =
+      '<button class="btn small" data-a="zoomIn" aria-label="' + UI.esc(T('zoom_in')) + '" title="' + UI.esc(T('zoom_in')) + '">+</button>' +
+      '<button class="btn small" data-a="zoomOut" aria-label="' + UI.esc(T('zoom_out')) + '" title="' + UI.esc(T('zoom_out')) + '">−</button>' +
+      '<button class="btn small zoom-home" id="zoomHome" data-a="mapHome" aria-label="' + UI.esc(T('map_home_title')) + '" title="' + UI.esc(T('map_home_title')) + '">' +
+      '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">' +
+      '<circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/>' +
+      '<path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
+      '<circle cx="12" cy="12" r="2.6" fill="currentColor"/>' +
+      '</svg></button>';
+    $('#more').innerHTML = [['army', T('more_army')], ['ranking', T('more_ranking')], ['shop', T('more_shop')], ['vip', T('more_vip')], ['profile', T('more_profile')], ['cityinfo', T('more_cityinfo')], ['settings', T('more_settings')]].map((m) => '<button data-a="moreOpen" data-p="' + m[0] + '">' + UI.esc(m[1]) + '</button>').join('');
+    const qt = $('#queues-toggle');
+    if (qt) { qt.title = T('queues_toggle'); qt.setAttribute('aria-label', T('queues_toggle')); }
+    renderConnBar(T('connLost'));
+  }
+  renderChrome();
   resize();
   // если страница открыта с нашего сервера — сразу показываем вход и регистрацию
   async function detectServer(forceCheck) {
@@ -528,9 +743,13 @@
       return j && j.server ? Object.assign(j, { host: CFG.server || location.host }) : null;
     } catch (e) { return null; }
   }
-  detectServer().then((srv) => {
-    L.server = srv;
-    L.tab = srv || CFG.onlineOnly ? 'online' : 'offline';
-    return tryAutoLogin();
-  }).then((ok) => { if (!ok) renderLogin(); });
+  if (G.isYandex) {
+    startYandexFlow();
+  } else {
+    detectServer().then((srv) => {
+      L.server = srv;
+      L.tab = srv || CFG.onlineOnly ? 'online' : 'offline';
+      return tryAutoLogin();
+    }).then((ok) => { if (!ok) renderLogin(); });
+  }
 })();

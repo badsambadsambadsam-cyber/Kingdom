@@ -135,6 +135,13 @@ const MYSQL_SCHEMA = [
     CONSTRAINT fk_sessions_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+  `CREATE TABLE IF NOT EXISTS yandex_accounts (
+    yandex_id VARCHAR(128) PRIMARY KEY,
+    account_id INT NOT NULL UNIQUE,
+    created_at BIGINT NOT NULL,
+    CONSTRAINT fk_yandex_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
   `CREATE TABLE IF NOT EXISTS players (
     id VARCHAR(64) PRIMARY KEY,
     name VARCHAR(128) NOT NULL,
@@ -257,6 +264,8 @@ class MySqlStore {
     this._accountsById = new Map();
     this._accountsByName = new Map();
     this._accountsByPlayer = new Map();
+    this._yandexById = new Map();
+    this._yandexByAcc = new Map();
     this._sessions = new Map();
     this._adminLogs = [];
     this._nextAccId = 1;
@@ -330,12 +339,19 @@ class MySqlStore {
     this._accountsById.clear();
     this._accountsByName.clear();
     this._accountsByPlayer.clear();
+    this._yandexById.clear();
+    this._yandexByAcc.clear();
     this._sessions.clear();
     this._adminLogs = [];
 
     const runner = existingConn || this.pool;
     const [metaRows] = await runner.execute('SELECT `key`, `value` FROM meta');
     const [accRows] = await runner.execute('SELECT * FROM accounts ORDER BY id ASC');
+    let yaRows = [];
+    try {
+      const [rows] = await runner.execute('SELECT * FROM yandex_accounts');
+      if (Array.isArray(rows)) yaRows = rows;
+    } catch (e) { /* таблица может отсутствовать в моках */ }
     const [sesRows] = await runner.execute('SELECT * FROM sessions');
     const [logRows] = await runner.execute('SELECT * FROM admin_log ORDER BY id DESC LIMIT 500');
     const [players] = await runner.execute('SELECT data FROM players');
@@ -366,6 +382,14 @@ class MySqlStore {
       this._indexAccount(acc);
     }
     this._nextAccId = maxAccId + 1;
+
+    for (const r of yaRows) {
+      if (!r || !r.yandex_id || r.account_id == null) continue;
+      const yid = String(r.yandex_id);
+      const aid = Number(r.account_id);
+      this._yandexById.set(yid, aid);
+      this._yandexByAcc.set(aid, yid);
+    }
 
     for (const r of sesRows) {
       this._sessions.set(String(r.token_hash), {
@@ -643,6 +667,26 @@ class MySqlStore {
   accountByPlayer(pid) {
     return this._accountsByPlayer.get(String(pid)) || null;
   }
+  accountByYandexId(yandexId) {
+    const aid = this._yandexById.get(String(yandexId || '').trim());
+    return aid != null ? (this._accountsById.get(aid) || null) : null;
+  }
+  isYandexAccount(accId) {
+    return this._yandexByAcc.has(Number(accId));
+  }
+  linkYandexAccount(yandexId, accId, now) {
+    const yid = String(yandexId || '').trim();
+    const aid = Number(accId);
+    const ts = Number(now) || Date.now();
+    this._yandexById.set(yid, aid);
+    this._yandexByAcc.set(aid, yid);
+    this._enqueue('linkYandexAccount:' + aid, async () => {
+      await this.pool.execute(
+        'INSERT INTO yandex_accounts (yandex_id, account_id, created_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE account_id = VALUES(account_id)',
+        [yid, aid, ts]
+      );
+    });
+  }
   createAccount(name, hash, salt, pid, now, ip) {
     const cleanName = String(name);
     const nameKey = cleanName.toLowerCase();
@@ -776,6 +820,11 @@ class MySqlStore {
       this._accountsById.delete(acc.id);
       this._accountsByName.delete(acc.name_key);
       this._accountsByPlayer.delete(acc.player_id);
+      const yid = this._yandexByAcc.get(acc.id);
+      if (yid) {
+        this._yandexByAcc.delete(acc.id);
+        this._yandexById.delete(yid);
+      }
       for (const [tok, s] of Array.from(this._sessions.entries())) {
         if (s.account_id === acc.id) this._sessions.delete(tok);
       }

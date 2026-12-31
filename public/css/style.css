@@ -310,8 +310,20 @@ label.chk { display: block; margin: 6px 0; cursor: pointer; }
 .toast.good { border-color: #6fcf5a; } .toast.bad { border-color: #ff6b5a; background: #4a1a14ee; }
 .toast.out { opacity: 0; transform: translateY(10px); }
 @keyframes tin { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
-#conn { position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); background: #a11d12; color: #fff; padding: 8px 16px; border-radius: 10px; z-index: 60; display: none; font-weight: 700; }
-#conn.show { display: block; }
+#conn { position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); background: #3b1712f2; color: #fff4e0; border: 1px solid #d97a41; padding: 10px 14px; border-radius: 12px; z-index: 60; display: none; font-weight: 600; box-shadow: 0 10px 28px rgba(0,0,0,.55); max-width: min(560px, calc(100% - 24px)); align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; text-align: center; }
+#conn.show { display: flex; }
+#conn .conn-msg { flex: 1 1 200px; }
+#conn .conn-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.ya-status { text-align: center; padding: 10px 4px; }
+.ya-spin { width: 34px; height: 34px; margin: 12px auto; border: 3px solid rgba(107, 58, 18, 0.22); border-top-color: #b87c1e; border-radius: 50%; animation: yaSpin .9s linear infinite; }
+@keyframes yaSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ya-spin { animation: none; } }
+.host-err { text-align: center; }
+.host-err h2 { color: #7a2318; margin: 4px 0 8px; font-size: 21px; }
+.host-err p { margin: 8px 0; color: var(--ink); line-height: 1.45; }
+.host-err-reason { background: rgba(161, 29, 18, 0.08); border: 1px solid rgba(161, 29, 18, 0.25); border-radius: 10px; padding: 8px 12px; font-size: 13px; color: #7a2318; margin: 10px 0; word-break: break-word; }
+.host-err-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.host-err-acts .btn.big { width: 100%; }
 
 /* экран входа */
 #login { position: fixed; inset: 0; z-index: 30; display: none; align-items: flex-start; justify-content: center; overflow-x: hidden; overflow-y: auto; padding: 24px 16px;

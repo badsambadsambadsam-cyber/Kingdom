@@ -563,12 +563,27 @@
   UI.panels.settings = {
     title: 'Настройки', render: function () {
       const net = G.net;
-      let h = '<table class="stats"><tr><td>Режим</td><td>' + (net.mode === 'online' ? 'Сетевая игра (' + esc(net.url) + ')' : 'Одиночная игра (сохранение в браузере)') + '</td></tr><tr><td>Королевство</td><td>Размер ' + G.meta.size + '×' + G.meta.size + ', зерно ' + G.meta.seed + '</td></tr>' + (net.mode === 'online' ? '<tr><td>Хранение</td><td>Прогресс сохраняется на сервере в базе SQLite</td></tr>' : '') + '</table>';
-      if (net.mode === 'online') h += '<h4>Смена пароля</h4><div class="form col"><input type="password" id="pwOld" autocomplete="current-password" placeholder="Текущий пароль"><input type="password" id="pwNew" autocomplete="new-password" placeholder="Новый пароль (от 6 символов)"><input type="password" id="pwNew2" autocomplete="new-password" placeholder="Повторите новый пароль">' + UI.btn('Сменить пароль', 'changePass', {}, 'blue') + '</div><p class="muted small">После смены пароля другие устройства выйдут из игры.</p>';
+      const isYa = !!(G.isYandex || (net && net.yandex));
+      const T = (k, v) => (window.I18N ? window.I18N.t(k, v) : k);
+      const modeText = isYa
+        ? (net.mode === 'online' ? T('yandexMode') : T('offlineMode'))
+        : (net.mode === 'online' ? 'Сетевая игра (' + esc(net.url) + ')' : 'Одиночная игра (сохранение в браузере)');
+      const saveText = isYa
+        ? (net.mode === 'online' ? T('yandexSaveInfo') : T('offlineMode'))
+        : 'Прогресс сохраняется на сервере';
+      const langName = window.I18N && window.I18N.lang === 'en' ? T('langAutoEn') : T('langAutoRu');
+      let h = '<table class="stats"><tr><td>Режим</td><td>' + esc(modeText) + '</td></tr><tr><td>Королевство</td><td>Размер ' + G.meta.size + '×' + G.meta.size + ', зерно ' + G.meta.seed + '</td></tr>' +
+        (net.mode === 'online' ? '<tr><td>Хранение</td><td>' + esc(saveText) + '</td></tr>' : '') +
+        '<tr><td>' + esc(T('langLabel')) + '</td><td>' + esc(langName) + '</td></tr></table>';
+      if (net.mode === 'online' && !isYa) h += '<h4>Смена пароля</h4><div class="form col"><input type="password" id="pwOld" autocomplete="current-password" placeholder="Текущий пароль"><input type="password" id="pwNew" autocomplete="new-password" placeholder="Новый пароль (от 6 символов)"><input type="password" id="pwNew2" autocomplete="new-password" placeholder="Повторите новый пароль">' + UI.btn('Сменить пароль', 'changePass', {}, 'blue') + '</div><p class="muted small">После смены пароля другие устройства выйдут из игры.</p>';
       h += '<label class="chk"><input type="checkbox" data-a="setSound" ' + (G.sound ? 'checked' : '') + '> Звуки</label>';
       h += '<label class="chk"><input type="checkbox" data-a="setLow" ' + (G.lowGfx ? 'checked' : '') + '> Упрощённая графика (меньше анимации)</label>';
       h += '<label class="chk"><input type="checkbox" data-a="setLabels" ' + (G.labels ? 'checked' : '') + '> Подписи зданий в городе</label>';
-      h += '<div class="row">' + UI.btn('Выйти в меню', 'logout', {}, '') + (net.mode === 'offline' ? UI.btn('Начать заново', 'resetGame', {}, 'red') : '') + '</div>';
+      if (!isYa) {
+        h += '<div class="row">' + UI.btn('Выйти в меню', 'logout', {}, '') + (net.mode === 'offline' ? UI.btn('Начать заново', 'resetGame', {}, 'red') : '') + '</div>';
+      } else if (net.mode === 'offline') {
+        h += '<div class="row">' + UI.btn(T('btnRetry'), 'yaReconnectOnline', {}, 'gold') + UI.btn('Начать заново', 'resetGame', {}, 'red') + '</div>';
+      }
       h += '<h4>Об игре</h4><p class="muted">«Королевства» — фанатская браузерная стратегия в духе Rise of Kingdoms. Вся графика нарисована кодом и не является материалами игры. Названия, характеристики зданий, войск, технологий и список командиров основаны на <a href="https://riseofkingdoms.fandom.com/wiki/Rise_of_Kingdoms_Wiki" target="_blank" rel="noopener">Rise of Kingdoms Wiki</a> (CC BY-SA). Rise of Kingdoms — товарный знак Lilith Games; проект с ними не связан.</p>';
       return h;
     }

@@ -19,6 +19,7 @@ function createMockMySqlPool(initial) {
   const state = Object.assign({
     meta: [],
     accounts: [],
+    yandex_accounts: [],
     sessions: [],
     players: [],
     alliances: [],
@@ -40,6 +41,7 @@ function createMockMySqlPool(initial) {
     executed.push({ sql: clean, params: params ? params.slice() : [] });
     if (/^SELECT `key`, `value` FROM meta$/i.test(clean)) return [state.meta, []];
     if (/^SELECT \* FROM accounts/i.test(clean)) return [state.accounts, []];
+    if (/^SELECT \* FROM yandex_accounts/i.test(clean)) return [state.yandex_accounts, []];
     if (/^SELECT \* FROM sessions/i.test(clean)) return [state.sessions, []];
     if (/^SELECT \* FROM admin_log/i.test(clean)) return [state.admin_log, []];
     if (/^SELECT data FROM players$/i.test(clean)) return [state.players, []];

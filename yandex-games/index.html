@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#2b2118">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M4 28V12l4-3V4h3v3l5-4 5 4V4h3v5l4 3v16z%22 fill=%22%23d9a441%22/%3E%3C/svg%3E">
+  <title>Королевства</title>
+  <!-- Подключение Yandex Games SDK согласно https://yandex.ru/dev/games/doc/ru/sdk/sdk-about -->
+  <script src="/sdk.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1d140c; color: #2c2115; font: 14px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+    #ya-boot {
+      position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 20px 16px;
+      background:
+        radial-gradient(ellipse 80% 70% at 50% 30%, rgba(120, 82, 34, 0.38) 0%, rgba(30, 20, 12, 0.85) 68%, #120b06 100%),
+        linear-gradient(180deg, #3b2a17 0%, #1d140c 100%);
+    }
+    .ya-card {
+      width: min(460px, 100%); background: linear-gradient(180deg, #f7edd4 0%, #f3e7cb 48%, #ecdcb6 100%);
+      border: 3px solid #d9a441; border-radius: 16px; padding: 22px 24px; text-align: center;
+      box-shadow: 0 22px 60px rgba(0,0,0,.68), inset 0 1px 0 rgba(255,252,240,.85);
+    }
+    .ya-card h1 { font-family: Georgia, "Times New Roman", serif; font-size: 38px; letter-spacing: 1.5px; color: #6b3a12; margin: 2px 0 6px; text-shadow: 0 2px 0 rgba(255,255,255,.55); }
+    .ya-sub { margin: 0 0 14px; color: #6b5a43; font-size: 14px; }
+    .ya-bar { height: 10px; background: rgba(107, 82, 55, 0.22); border-radius: 999px; overflow: hidden; margin: 12px 0 8px; border: 1px solid rgba(107, 82, 55, 0.35); }
+    .ya-bar > i { display: block; height: 100%; width: 12%; background: linear-gradient(90deg, #c9922d, #f5d77c); transition: width .22s ease; }
+    .ya-msg { font-size: 13px; color: #5c4932; margin: 4px 0 0; min-height: 18px; }
+    .ya-err-box { display: none; margin-top: 12px; }
+    .ya-err-box.show { display: block; }
+    .ya-err-title { font-family: Georgia, "Times New Roman", serif; font-size: 20px; color: #7a2318; margin: 6px 0; }
+    .ya-err-desc { font-size: 14px; color: #2c2115; margin: 6px 0 10px; }
+    .ya-err-detail { background: rgba(161, 29, 18, 0.08); border: 1px solid rgba(161, 29, 18, 0.25); border-radius: 10px; padding: 8px 10px; font-size: 12px; color: #7a2318; margin: 8px 0 12px; word-break: break-word; }
+    .ya-acts { display: flex; flex-direction: column; gap: 8px; }
+    .ya-btn {
+      width: 100%; padding: 11px 16px; border-radius: 10px; border: 1px solid rgba(0,0,0,.35);
+      font: 700 15px/1.2 "Segoe UI", system-ui, sans-serif; cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 2px 0 rgba(0,0,0,.2);
+    }
+    .ya-btn:hover { filter: brightness(1.06); }
+    .ya-btn:active { transform: translateY(1px); }
+    .ya-btn.gold { background: linear-gradient(#f5d77c, #c9922d); color: #3a2608; }
+    .ya-btn.blue { background: linear-gradient(#5591d1, #2a5d96); color: #fff; }
+    .ya-btn.wood { background: linear-gradient(#efe0b8, #d6bf8a); color: #2c2115; }
+    .ya-check-note { font-size: 12px; color: #6b5a43; margin-top: 10px; min-height: 16px; }
+    @media (max-width: 700px) { .ya-card h1 { font-size: 30px; } .ya-card { padding: 18px 16px; } }
+  </style>
+</head>
+<body>
+  <!-- Экран мгновенной загрузки и прозрачной обработки ошибок подключения к внешнему хосту -->
+  <div id="ya-boot" role="status" aria-live="polite">
+    <div class="ya-card">
+      <h1 id="yaTitle">Королевства</h1>
+      <p class="ya-sub" id="yaSub">Стройте город, развивайте науку, собирайте командиров и сражайтесь за королевство</p>
+      <div id="yaProgWrap">
+        <div class="ya-bar"><i id="yaBarFill"></i></div>
+        <div class="ya-msg" id="yaMsg">Подключение к Яндекс Играм…</div>
+      </div>
+      <div class="ya-err-box" id="yaErrBox">
+        <div class="ya-err-title" id="yaErrTitle"></div>
+        <p class="ya-err-desc" id="yaErrDesc"></p>
+        <div class="ya-err-detail" id="yaErrDetail"></div>
+        <div class="ya-acts">
+          <button type="button" class="ya-btn gold" id="yaBootRetry"></button>
+          <button type="button" class="ya-btn blue" id="yaBootReload"></button>
+          <button type="button" class="ya-btn wood" id="yaBootCheck"></button>
+        </div>
+        <div class="ya-check-note" id="yaCheckNote"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Основная разметка игры -->
+  <canvas id="game"></canvas>
+  <div id="hud" class="hidden">
+    <div id="hud-top"></div>
+    <div id="alarm"></div>
+    <div id="side">
+      <div id="quest-ribbon"></div>
+      <div id="queues-box">
+        <div id="queues"></div>
+        <button id="queues-toggle" class="qtoggle" type="button" data-a="toggleQueues" title="Свернуть панель очередей" aria-label="Свернуть панель очередей" aria-expanded="true"><span class="qarr">◀</span><b class="qcnt" style="display:none"></b></button>
+      </div>
+    </div>
+    <div id="maptools"></div>
+    <div id="zoom"></div>
+    <div id="coords"></div>
+    <canvas id="minimap" width="200" height="110"></canvas>
+    <nav id="nav"></nav>
+    <div id="more"></div>
+  </div>
+  <div id="chat"></div>
+  <div id="mappop"></div>
+  <div id="modal"></div>
+  <div id="confirm"></div>
+  <div id="toasts"></div>
+  <div id="login"></div>
+  <div id="conn">Соединение с сервером потеряно. Переподключение…</div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Внешний игровой хост, добавленный в настройках игры на Яндекс Играх
+      const GAME_HOST = 'https://kingdomgame.ru';
+      const SERVER_DOMAIN = 'kingdomgame.ru';
+
+      // Режим Яндекс Игр: без внешней авторизации и форм входа/регистрации
+      window.KG_YANDEX = true;
+      window.KG_CONFIG = {
+        server: SERVER_DOMAIN,
+        onlineOnly: true,
+        yandex: true
+      };
+
+      const CIS_RU = { ru: 1, be: 1, kk: 1, uk: 1, uz: 1, ky: 1, tg: 1 };
+      const COPY = {
+        ru: {
+          title: 'Королевства',
+          sub: 'Стройте город, развивайте науку, собирайте командиров и сражайтесь за королевство',
+          sdk: 'Подключение к Яндекс Играм…',
+          assets: 'Загрузка игры с сервера ' + SERVER_DOMAIN + '…',
+          errTitle: 'Не удалось загрузить игру с сервера',
+          errDesc: 'Внешний сервер ' + SERVER_DOMAIN + ' временно не отвечает или пропал доступ к интернету. Попробуйте повторить запрос или обновить страницу:',
+          errTimeout: 'Превышено время ожидания ответа сервера (' + SERVER_DOMAIN + ')',
+          errNet: 'Ошибка сети при загрузке файла с ' + SERVER_DOMAIN,
+          retry: 'Повторить загрузку',
+          reload: 'Перезагрузить страницу',
+          check: 'Проверить доступность сервера',
+          checking: 'Проверяем соединение с ' + SERVER_DOMAIN + '…',
+          checkOk: 'Сервер снова отвечает! Запускаем загрузку…',
+          checkFail: 'Сервер ' + SERVER_DOMAIN + ' пока недоступен. Проверьте интернет и повторите попытку чуть позже.'
+        },
+        en: {
+          title: 'Kingdoms',
+          sub: 'Build your city, research technology, recruit commanders, and conquer the kingdom',
+          sdk: 'Connecting to Yandex Games…',
+          assets: 'Loading game from ' + SERVER_DOMAIN + '…',
+          errTitle: 'Failed to load game from server',
+          errDesc: 'The game host ' + SERVER_DOMAIN + ' is temporarily unreachable or your internet connection was interrupted. Please try one of the options below:',
+          errTimeout: 'Connection timed out while waiting for ' + SERVER_DOMAIN,
+          errNet: 'Network error while loading resource from ' + SERVER_DOMAIN,
+          retry: 'Retry loading',
+          reload: 'Reload page',
+          check: 'Check server connection',
+          checking: 'Checking connection to ' + SERVER_DOMAIN + '…',
+          checkOk: 'Server is reachable! Resuming download…',
+          checkFail: 'Server ' + SERVER_DOMAIN + ' is still unreachable. Check your connection and try again shortly.'
+        }
+      };
+
+      let lang = 'ru';
+      let readyNotified = false;
+      const loadedScripts = {};
+      let styleLoaded = false;
+
+      function detectLangFromCode(raw) {
+        if (!raw || typeof raw !== 'string') return '';
+        const code = raw.trim().toLowerCase().replace(/_/g, '-').split('-')[0];
+        if (!code) return '';
+        return CIS_RU[code] ? 'ru' : 'en';
+      }
+
+      function applyBootLang(sdkLang) {
+        const fromSdk = detectLangFromCode(sdkLang);
+        const fromBrowser = detectLangFromCode((navigator.languages && navigator.languages[0]) || navigator.language || '');
+        lang = fromSdk || fromBrowser || 'en';
+        window.KG_SDK_LANG = sdkLang || '';
+        window.KG_LANG = lang;
+        document.documentElement.lang = lang;
+        const c = COPY[lang] || COPY.en;
+        document.title = c.title;
+        document.getElementById('yaTitle').textContent = c.title;
+        document.getElementById('yaSub').textContent = c.sub;
+        document.getElementById('yaBootRetry').textContent = c.retry;
+        document.getElementById('yaBootReload').textContent = c.reload;
+        document.getElementById('yaBootCheck').textContent = c.check;
+      }
+
+      function setProgress(pct, msg) {
+        const fill = document.getElementById('yaBarFill');
+        const txt = document.getElementById('yaMsg');
+        if (fill) fill.style.width = Math.max(8, Math.min(100, Math.round(pct))) + '%';
+        if (txt && msg) txt.textContent = msg;
+      }
+
+      function notifyReadyOnError() {
+        if (readyNotified) return;
+        readyNotified = true;
+        try {
+          if (window.KG_YSDK && window.KG_YSDK.features && window.KG_YSDK.features.LoadingAPI) {
+            window.KG_YSDK.features.LoadingAPI.ready();
+          }
+        } catch (e) { /* */ }
+      }
+
+      function showBootError(detail) {
+        notifyReadyOnError();
+        const c = COPY[lang] || COPY.en;
+        document.getElementById('yaProgWrap').style.display = 'none';
+        document.getElementById('yaErrTitle').textContent = c.errTitle;
+        document.getElementById('yaErrDesc').textContent = c.errDesc;
+        document.getElementById('yaErrDetail').textContent = detail || c.errNet;
+        document.getElementById('yaErrBox').classList.add('show');
+      }
+
+      function hideBootError() {
+        document.getElementById('yaErrBox').classList.remove('show');
+        document.getElementById('yaProgWrap').style.display = 'block';
+        document.getElementById('yaCheckNote').textContent = '';
+      }
+
+      // 1. Инициализация Yandex Games SDK и автоопределение языка строго при старте (п. 2.14)
+      applyBootLang('');
+      window.KG_YANDEX_READY = (async function initSdk() {
+        if (typeof window.YaGames === 'undefined' || typeof window.YaGames.init !== 'function') {
+          return null;
+        }
+        try {
+          const ysdk = await window.YaGames.init();
+          window.KG_YSDK = ysdk;
+          // Обязательное чтение ysdk.environment.i18n.lang при инициализации (п. 2.14)
+          const sdkLang = ysdk && ysdk.environment && ysdk.environment.i18n ? ysdk.environment.i18n.lang : '';
+          applyBootLang(sdkLang);
+          return ysdk;
+        } catch (e) {
+          return null;
+        }
+      })();
+
+      // 2. Список ресурсов игры на внешнем хосте (порядок совпадает с public/index.html)
+      const SCRIPTS = [
+        'js/shared/yandex-auth.js',
+        'js/client/i18n.js',
+        'js/shared/data.js',
+        'js/shared/engine.js',
+        'js/shared/engine-world.js',
+        'js/shared/engine-market.js',
+        'js/client/art.js',
+        'js/client/lumbermill.js',
+        'js/client/tavern.js',
+        'js/client/watchtower.js',
+        'js/client/barracks.js',
+        'js/client/scoutcamp.js',
+        'js/client/hospital.js',
+        'js/client/academy.js',
+        'js/client/alliancecenter.js',
+        'js/client/quarry.js',
+        'js/client/stable.js',
+        'js/client/siegeworkshop.js',
+        'js/client/archeryrange.js',
+        'js/client/castle.js',
+        'js/client/lyceum.js',
+        'js/client/goldmine.js',
+        'js/client/tradingpost.js',
+        'js/client/storehouse.js',
+        'js/client/shop.js',
+        'js/client/cityhall.js',
+        'js/client/monument.js',
+        'js/client/courier.js',
+        'js/client/buildershut.js',
+        'js/client/farm.js',
+        'js/client/nature.js',
+        'js/client/daynight.js',
+        'js/client/art-city.js',
+        'js/client/people.js',
+        'js/client/worldmap-terrain.js',
+        'js/client/art-map.js',
+        'js/client/portraits.js',
+        'js/client/chests.js',
+        'js/client/icons.js',
+        'js/client/warriors.js',
+        'js/client/net.js',
+        'js/client/city.js',
+        'js/client/worldmap.js',
+        'js/client/ui.js',
+        'js/client/ui2.js',
+        'js/client/ui3.js',
+        'js/client/main.js'
+      ];
+
+      function loadStylesheet(cacheBust) {
+        if (styleLoaded) return Promise.resolve();
+        return new Promise(function (resolve, reject) {
+          const c = COPY[lang] || COPY.en;
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = GAME_HOST + '/css/style.css' + (cacheBust ? '?r=' + cacheBust : '');
+          let done = false;
+          const timer = setTimeout(function () {
+            if (done) return;
+            done = true;
+            link.remove();
+            reject(new Error(c.errTimeout + ' (css/style.css)'));
+          }, 12000);
+          link.onload = function () {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            styleLoaded = true;
+            resolve();
+          };
+          link.onerror = function () {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            link.remove();
+            reject(new Error(c.errNet + ' (css/style.css)'));
+          };
+          document.head.appendChild(link);
+        });
+      }
+
+      function loadScript(relPath, cacheBust) {
+        if (loadedScripts[relPath]) return Promise.resolve();
+        return new Promise(function (resolve, reject) {
+          const c = COPY[lang] || COPY.en;
+          const s = document.createElement('script');
+          s.src = GAME_HOST + '/' + relPath + (cacheBust ? '?r=' + cacheBust : '');
+          s.async = false;
+          let done = false;
+          const timer = setTimeout(function () {
+            if (done) return;
+            done = true;
+            s.remove();
+            reject(new Error(c.errTimeout + ' (' + relPath + ')'));
+          }, 12000);
+          s.onload = function () {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            loadedScripts[relPath] = true;
+            resolve();
+          };
+          s.onerror = function () {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            s.remove();
+            reject(new Error(c.errNet + ' (' + relPath + ')'));
+          };
+          document.body.appendChild(s);
+        });
+      }
+
+      async function bootGame(cacheBust) {
+        hideBootError();
+        const c = COPY[lang] || COPY.en;
+        setProgress(10, c.sdk);
+        await window.KG_YANDEX_READY;
+        const c2 = COPY[lang] || COPY.en;
+        setProgress(18, c2.assets);
+        try {
+          await loadStylesheet(cacheBust);
+          for (let i = 0; i < SCRIPTS.length; i++) {
+            await loadScript(SCRIPTS[i], cacheBust);
+            setProgress(20 + ((i + 1) / SCRIPTS.length) * 76, c2.assets);
+          }
+          setProgress(100, c2.assets);
+        } catch (err) {
+          showBootError(err && err.message ? err.message : c2.errNet);
+        }
+      }
+
+      document.getElementById('yaBootRetry').onclick = function () {
+        bootGame(Date.now());
+      };
+      document.getElementById('yaBootReload').onclick = function () {
+        location.reload();
+      };
+      document.getElementById('yaBootCheck').onclick = async function () {
+        const c = COPY[lang] || COPY.en;
+        const note = document.getElementById('yaCheckNote');
+        note.textContent = c.checking;
+        try {
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 7000) : null;
+          const res = await fetch(GAME_HOST + '/api/status?check=' + Date.now(), {
+            cache: 'no-store',
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (timer) clearTimeout(timer);
+          if (res.ok) {
+            note.textContent = c.checkOk;
+            setTimeout(function () { bootGame(Date.now()); }, 450);
+          } else {
+            note.textContent = c.checkFail + ' (HTTP ' + res.status + ')';
+          }
+        } catch (e) {
+          note.textContent = c.checkFail;
+        }
+      };
+
+      bootGame(0);
+    })();
+  </script>
+</body>
+</html>

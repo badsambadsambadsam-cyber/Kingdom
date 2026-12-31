@@ -25,19 +25,35 @@
       this.authed = false;
       this.mode = 'online';
       this.closedByUser = false;
+      this.yandex = false;
+      this._reconnTimer = null;
     }
-    connect() {
+    connect(timeoutMs) {
+      const limit = Number(timeoutMs) > 0 ? Number(timeoutMs) : 10000;
       return new Promise((resolve, reject) => {
         let done = false;
+        let timer = null;
+        const fail = (msg) => {
+          if (done) return;
+          done = true;
+          if (timer) clearTimeout(timer);
+          try { if (this.ws && this.ws.readyState < 2) this.ws.close(); } catch (e) { /* */ }
+          reject(new Error(msg));
+        };
         try { this.ws = new WebSocket(this.url); } catch (e) { reject(e); return; }
-        this.ws.onopen = () => { done = true; this.emit('open'); resolve(); };
-        this.ws.onerror = () => { if (!done) { done = true; reject(new Error('Не удалось подключиться к серверу')); } };
+        timer = setTimeout(() => fail('Превышено время ожидания подключения к серверу'), limit);
+        this.ws.onopen = () => { if (done) return; done = true; if (timer) clearTimeout(timer); this.emit('open'); resolve(); };
+        this.ws.onerror = () => fail('Не удалось подключиться к серверу');
         this.ws.onclose = () => {
+          if (!done) { fail('Сервер закрыл соединение'); return; }
           this.authed = false;
           for (const [, p] of this.pending) p({ ok: false, error: 'Соединение потеряно' });
           this.pending.clear();
           this.emit('close');
-          if (!this.closedByUser && this.token) setTimeout(() => this.reconnect(), 2500);
+          if (!this.closedByUser && this.token) {
+            if (this._reconnTimer) clearTimeout(this._reconnTimer);
+            this._reconnTimer = setTimeout(() => this.reconnect(), 2500);
+          }
         };
         this.ws.onmessage = (e) => {
           let m; try { m = JSON.parse(e.data); } catch (err) { return; }
@@ -53,15 +69,27 @@
     }
     reconnect() {
       if (this.closedByUser) return;
+      if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
       this.emit('reconnecting');
-      this.connect().then(() => this.auth({ mode: 'token', token: this.token })).then((r) => {
+      this.connect(10000).then(() => this.auth({ mode: 'token', token: this.token })).then((r) => {
         if (!r.ok) { this.closedByUser = true; this.emit('authfail', r.error); }
-      }).catch(() => setTimeout(() => this.reconnect(), 4000));
+      }).catch(() => {
+        if (!this.closedByUser) this._reconnTimer = setTimeout(() => this.reconnect(), 4000);
+      });
+    }
+    reconnectNow() {
+      if (this.closedByUser) return;
+      if (this.ws && (this.ws.readyState === 0 || this.ws.readyState === 1)) return;
+      this.reconnect();
     }
     auth(o) {
       return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (this._authCb) { this._authCb = null; resolve({ ok: false, error: 'Сервер не ответил на запрос входа' }); }
+        }, 12000);
         this._authCb = (m) => {
-          if (m.ok) { this.authed = true; this.token = m.token; this.pid = m.pid; this.meta = m.world; if (m.online) { this.online = m.online; this.emit('online', m.online); } }
+          clearTimeout(timer);
+          if (m.ok) { this.authed = true; this.token = m.token; this.pid = m.pid; this.yandex = !!m.yandex; this.meta = m.world; if (m.online) { this.online = m.online; this.emit('online', m.online); } }
           resolve(m);
         };
         this.ws.send(JSON.stringify(Object.assign({ t: 'auth' }, o)));
