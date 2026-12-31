@@ -258,7 +258,8 @@
     if (ev.type === 'toast') { UI.toast(ev.text, ev.kind); if (ev.kind === 'good') G.sfx('good'); }
     else if (ev.type === 'chat') UI.onChat(ev.ch, ev.msg);
     else if (ev.type === 'mail') { if (ev.kind === 'report' || ev.kind === 'pm') UI.toast('✉ ' + ev.title, ev.kind === 'report' ? 'info' : 'good'); G.sfx('mail'); }
-    else if (ev.type === 'battle') { WMap.flash(ev.x, ev.y, performance.now() / 1000); if (G.view === 'map') G.sfx('battle'); }
+    else if (ev.type === 'battle') { WMap.flash(ev.x, ev.y, performance.now() / 1000); if (G.view === 'map') { G.sfx('battle'); G.fetchMap(true); } }
+    else if (ev.type === 'mapRefresh') { if (G.view === 'map') G.fetchMap(true); }
     else if (ev.type === 'help') { UI.renderBadges(); }
   }
 
@@ -490,7 +491,7 @@
     else if (e.key === 'Enter') UI.toggleChat(true);
   });
   // панель инструментов карты
-  UI.actions.mapHome = () => { WMap.centerOn(G.st.x, G.st.y); G.fetchMap(true); };
+  UI.actions.mapHome = () => { if (!G.st) return; UI.mapPopup(null); WMap.sel = null; WMap.centerOn(G.st.x, G.st.y); G.fetchMap(true); };
   UI.actions.mapGo = () => {
     const x = +$('#gotoX').value, y = +$('#gotoY').value;
     if (Number.isFinite(x) && Number.isFinite(y)) G.mapGoto(Math.max(0, Math.min(G.meta.size - 1, x)), Math.max(0, Math.min(G.meta.size - 1, y)), true);
@@ -504,7 +505,15 @@
     '<span class="mt-go">X <input id="gotoX" type="number" min="0"> Y <input id="gotoY" type="number" min="0"><button class="btn small" data-a="mapGo">➤</button></span>' +
     '<span class="mt-find">Варвары <select id="findLvl">' + Array.from({ length: D.BARB_MAX }, (_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + '</option>').join('') + '</select><button class="btn small" data-a="findBarb">Найти</button></span>' +
     '<span class="mt-find">' + ['food', 'wood', 'stone', 'gold', 'gems'].map((r) => '<button class="btn small icon" data-a="findNode" data-res="' + r + '" title="Найти: ' + D.NODES[r].name + '"><img class="ri" src="' + A.resIcon(r) + '"></button>').join('') + '</span>';
-  $('#zoom').innerHTML = '<button class="btn small" data-a="zoomIn">+</button><button class="btn small" data-a="zoomOut">−</button>';
+  $('#zoom').innerHTML =
+    '<button class="btn small" data-a="zoomIn" aria-label="Приблизить" title="Приблизить">+</button>' +
+    '<button class="btn small" data-a="zoomOut" aria-label="Отдалить" title="Отдалить">−</button>' +
+    '<button class="btn small zoom-home" id="zoomHome" data-a="mapHome" aria-label="К моему городу" title="К моему городу">' +
+    '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/>' +
+    '<path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
+    '<circle cx="12" cy="12" r="2.6" fill="currentColor"/>' +
+    '</svg></button>';
   $('#more').innerHTML = [['army', 'Армия'], ['ranking', 'Рейтинг'], ['shop', 'Лавка'], ['vip', 'VIP'], ['profile', 'Правитель'], ['cityinfo', 'Обзор города'], ['settings', 'Настройки']].map((m) => '<button data-a="moreOpen" data-p="' + m[0] + '">' + m[1] + '</button>').join('');
   resize();
   // если страница открыта с нашего сервера — сразу показываем вход и регистрацию

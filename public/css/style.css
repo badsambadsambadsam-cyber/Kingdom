@@ -730,3 +730,18 @@ body.map #coords { bottom: calc(var(--navh) + 14px); background: var(--glass); }
 .ca-loot .lcard { color: var(--ink); box-shadow: 0 6px 18px rgba(0,0,0,.45); }
 .ca-actions { margin-top: 6px; }
 
+/* =====================================================================
+   Кнопка центрирования на городе под кнопками масштаба + приподнятый чат
+   ===================================================================== */
+#zoom .zoom-home { display: none; padding: 0; align-items: center; justify-content: center; margin-top: 4px; }
+#zoom .zoom-home svg { width: 20px; height: 20px; display: block; }
+body.map #zoom .zoom-home { display: inline-flex; }
+
+.cform { align-items: center; padding: 10px 10px 18px; background: rgba(24, 16, 8, .72); }
+.cform input { min-height: 38px; }
+@media (max-width: 760px) {
+  #chat { top: 0; bottom: 0; height: 100dvh; max-height: 100%; padding-top: var(--sat); background: #231911fa; }
+  .cform { padding: 10px 10px calc(64px + var(--sab)); background: linear-gradient(180deg, #2b1f15, #1b120b); border-top: 1px solid rgba(233, 196, 106, .35); }
+  .cform input { min-height: 42px; font-size: 16px; }
+  #zoom .zoom-home svg { width: 22px; height: 22px; }
+}

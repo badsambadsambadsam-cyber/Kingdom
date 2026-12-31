@@ -484,6 +484,8 @@
       ['key_silver', 3], ['key_gold', 1], ['tome_1000', 5], ['tome_5000', 2], ['tp_beginner', 1], ['res_food_1', 5], ['res_wood_1', 5],
       ['boost_gather_8h', 1], ['ap_100', 2], ['starlight', 2]].forEach((it) => E.addItem(p, it[0], it[1]));
     w.players[id] = p;
+    if (E.resetOcc) E.resetOcc(w);
+    if (E.clearObjectsNearCity) E.clearObjectsNearCity(w, p);
     E.calcPower(w, p);
     if (!p.bot) {
       E.mail(w, p, 'system', 'Добро пожаловать, правитель!', {

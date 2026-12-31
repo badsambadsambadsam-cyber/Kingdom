@@ -789,6 +789,9 @@
     return { prims: p, actors: [{ x: 0.1, y: 0.8, act: 'idle', robe: '#e8e4d8' }] };
   };
   GEO.farm = function (t, m) {
+    if (window.FarmArt && window.FarmArt.build) {
+      return window.FarmArt.build(t, m, { P: P, custom: custom, rnd: T.rnd, hash: T.hash });
+    }
     const p = [];
     p.push(fieldRows(0.25, 0.3, 1.4, 1.3, t === 2 ? '#e5c33c' : t === 1 ? '#bcd24a' : '#9cbf3c', 6, 'x'));
     p.push(tbox(-0.68, -0.68, 0, 0.6, 0.5, 13, m.plaster, { tex: 'timber', win: { n: 1, nx: 1, shutter: m.shutter, flowers: true, hh: 5 }, door: { pos: 0.5, ww: 0.08, hh: 10 } }));
@@ -796,15 +799,7 @@
     p.push(chimney(-0.85, -0.78, 18, 9));
     p.push(haystack(0.85, -0.6, 1), haystack(0.62, -0.75, 0.8), sign('y', -0.5, -0.43, 9, 'wheat', { w: 12, h: 11 }));
     p.push(fence([[-0.45, -0.38], [0.95, -0.38]]));
-    let mill = null;
-    if (t >= 1) {
-      p.push(cyl(-0.8, 0.45, 0, 0.17, 30, '#d8c8a8', { sides: 8 }), cone(-0.8, 0.45, 30, 0.22, 12, m.roofC));
-      mill = [-0.75, 0.6, 28];
-    } else p.push(custom(-0.75, 0.55, 0, function (ctx) {
-      ctx.strokeStyle = '#6d4c2f'; ctx.lineWidth = 1.3; seg(ctx, [[[-0.75, 0.55, 0], [-0.75, 0.55, 16]], [[-0.82, 0.48, 12], [-0.68, 0.62, 12]]]);
-      const h = P(-0.75, 0.55, 18); ctx.fillStyle = '#c99a32'; ctx.beginPath(); ctx.arc(h[0], h[1], 2.5, 0, 7); ctx.fill(); ctx.fillStyle = '#8b3a2a'; ctx.fillRect(h[0] - 3.5, h[1] - 3, 7, 1.5);
-    }));
-    return { prims: p, smoke: [[-0.85, -0.78, 28]], mill: mill ? [mill] : [], actors: [{ x: 0.0, y: 0.3, act: 'hoe' }, { x: 0.55, y: 0.65, act: 'hoe', dir: -1 }] };
+    return { prims: p, smoke: [[-0.85, -0.78, 28]], mill: [], actors: [] };
   };
   GEO.lumbermill = function (t, m) {
     if (window.LumbermillArt && window.LumbermillArt.build) {
@@ -1131,7 +1126,7 @@
     const sh = type === 'cityhall' || type === 'castle' ? 1 : type === 'watchtower' ? 0.46 : 0.75;
     ctx.beginPath(); ctx.ellipse(6, 6, 72 * sh, 31 * sh, 0, 0, 7); ctx.fill();
     T.renderPrims(ctx, g.prims);
-    const spr = cropSprite({ canvas: c, ox: ox, oy: oy, w: W, h: H, flags: g.flags || [], smoke: g.smoke || [], mill: g.mill || [], sawmills: g.sawmills || [], taverns: g.taverns || [], watchtowers: g.watchtowers || [], barracks: g.barracks || [], scoutcamps: g.scoutcamps || [], hospitals: g.hospitals || [], academies: g.academies || [], alliancecenters: g.alliancecenters || [], quarries: g.quarries || [], stables: g.stables || [], siegeworkshops: g.siegeworkshops || [], archeryranges: g.archeryranges || [], castles: g.castles || [], lyceums: g.lyceums || [], goldmines: g.goldmines || [], tradingposts: g.tradingposts || [], storehouses: g.storehouses || [], shops: g.shops || [], cityhalls: g.cityhalls || [], monuments: g.monuments || [], couriers: g.couriers || [], buildershuts: g.buildershuts || [], glow: g.glow || [], fire: g.fire || [], actors: g.actors || [] });
+    const spr = cropSprite({ canvas: c, ox: ox, oy: oy, w: W, h: H, flags: g.flags || [], smoke: g.smoke || [], mill: g.mill || [], sawmills: g.sawmills || [], taverns: g.taverns || [], watchtowers: g.watchtowers || [], barracks: g.barracks || [], scoutcamps: g.scoutcamps || [], hospitals: g.hospitals || [], academies: g.academies || [], alliancecenters: g.alliancecenters || [], quarries: g.quarries || [], stables: g.stables || [], siegeworkshops: g.siegeworkshops || [], archeryranges: g.archeryranges || [], castles: g.castles || [], lyceums: g.lyceums || [], goldmines: g.goldmines || [], tradingposts: g.tradingposts || [], storehouses: g.storehouses || [], shops: g.shops || [], cityhalls: g.cityhalls || [], monuments: g.monuments || [], couriers: g.couriers || [], buildershuts: g.buildershuts || [], farms: g.farms || [], glow: g.glow || [], fire: g.fire || [], actors: g.actors || [] });
     cache.set(key, spr);
     return spr;
   }
@@ -1267,6 +1262,11 @@
         window.BuildersHutArt.drawAnim(ctx, bh, bx, by, sc, t, P, env);
       });
     }
+    if (spr.farms && spr.farms.length && window.FarmArt && window.FarmArt.drawAnim) {
+      spr.farms.forEach((fm) => {
+        window.FarmArt.drawAnim(ctx, fm, bx, by, sc, t, P, env);
+      });
+    }
     spr.mill.forEach((mm) => {
       const c = P(bx + mm[0] * sc, by + mm[1] * sc, mm[2] * sc);
       ctx.save(); ctx.translate(c[0], c[1]);
@@ -1311,11 +1311,11 @@
     return T.makeIcon('bld' + type + civColor, 96, function (ctx, s) {
       const spr = buildingSprite(type, 5, civColor);
       ctx.fillStyle = '#3b2f22'; T.roundRect(ctx, 0, 0, s, s, 10); ctx.fill();
-      const sc = type === 'cityhall' ? 0.44 : type === 'castle' ? 0.56 : type === 'monument' ? 0.68 : type === 'storehouse' ? 0.65 : type === 'shop' ? 0.68 : type === 'courier' ? 0.66 : type === 'buildershut' ? 0.68 : type === 'goldmine' ? 0.65 : type === 'siegeworkshop' ? 0.64 : type === 'archeryrange' ? 0.65 : type === 'lyceum' ? 0.66 : type === 'tradingpost' ? 0.64 : type === 'stable' ? 0.56 : type === 'quarry' ? 0.56 : type === 'alliancecenter' ? 0.45 : type === 'academy' ? 0.54 : type === 'hospital' ? 0.54 : type === 'scoutcamp' ? 0.49 : type === 'barracks' ? 0.44 : type === 'watchtower' ? 0.49 : type === 'tavern' ? 0.45 : type === 'lumbermill' ? 0.56 : 0.62;
-      const oxShift = type === 'alliancecenter' ? -4.5 : type === 'quarry' ? -1.5 : type === 'stable' ? 1.0 : type === 'goldmine' ? 1.0 : 0;
-      const oy = type === 'cityhall' ? s * 0.80 : type === 'castle' ? s * 0.80 : type === 'monument' ? s * 0.80 : type === 'storehouse' ? s * 0.77 : type === 'shop' ? s * 0.78 : type === 'courier' ? s * 0.78 : type === 'buildershut' ? s * 0.77 : type === 'goldmine' ? s * 0.78 : type === 'siegeworkshop' ? s * 0.77 : type === 'archeryrange' ? s * 0.77 : type === 'lyceum' ? s * 0.76 : type === 'tradingpost' ? s * 0.77 : type === 'stable' ? s * 0.79 : type === 'quarry' ? s * 0.77 : type === 'alliancecenter' ? s * 0.82 : type === 'academy' ? s * 0.81 : type === 'hospital' ? s * 0.80 : type === 'scoutcamp' ? s * 0.78 : type === 'barracks' ? s * 0.78 : type === 'watchtower' ? s * 0.87 : type === 'tavern' ? s * 0.77 : type === 'lumbermill' ? s * 0.74 : s * 0.78;
+      const sc = type === 'cityhall' ? 0.44 : type === 'castle' ? 0.56 : type === 'monument' ? 0.68 : type === 'storehouse' ? 0.65 : type === 'shop' ? 0.68 : type === 'courier' ? 0.66 : type === 'buildershut' ? 0.68 : type === 'farm' ? 0.43 : type === 'goldmine' ? 0.65 : type === 'siegeworkshop' ? 0.64 : type === 'archeryrange' ? 0.65 : type === 'lyceum' ? 0.66 : type === 'tradingpost' ? 0.64 : type === 'stable' ? 0.56 : type === 'quarry' ? 0.56 : type === 'alliancecenter' ? 0.45 : type === 'academy' ? 0.54 : type === 'hospital' ? 0.54 : type === 'scoutcamp' ? 0.49 : type === 'barracks' ? 0.44 : type === 'watchtower' ? 0.49 : type === 'tavern' ? 0.45 : type === 'lumbermill' ? 0.56 : 0.62;
+      const oxShift = type === 'alliancecenter' ? -4.5 : type === 'quarry' ? -1.5 : type === 'stable' ? 1.0 : type === 'goldmine' ? 1.0 : type === 'farm' ? 0 : 0;
+      const oy = type === 'cityhall' ? s * 0.80 : type === 'castle' ? s * 0.80 : type === 'monument' ? s * 0.80 : type === 'storehouse' ? s * 0.77 : type === 'shop' ? s * 0.78 : type === 'courier' ? s * 0.78 : type === 'buildershut' ? s * 0.77 : type === 'farm' ? s * 0.73 : type === 'goldmine' ? s * 0.78 : type === 'siegeworkshop' ? s * 0.77 : type === 'archeryrange' ? s * 0.77 : type === 'lyceum' ? s * 0.76 : type === 'tradingpost' ? s * 0.77 : type === 'stable' ? s * 0.79 : type === 'quarry' ? s * 0.77 : type === 'alliancecenter' ? s * 0.82 : type === 'academy' ? s * 0.81 : type === 'hospital' ? s * 0.80 : type === 'scoutcamp' ? s * 0.78 : type === 'barracks' ? s * 0.78 : type === 'watchtower' ? s * 0.87 : type === 'tavern' ? s * 0.77 : type === 'lumbermill' ? s * 0.74 : s * 0.78;
       ctx.drawImage(spr.canvas, s / 2 + oxShift - spr.ox * sc, oy - spr.oy * sc, spr.w * sc, spr.h * sc);
-      if ((spr.sawmills && spr.sawmills.length) || (spr.taverns && spr.taverns.length) || (spr.watchtowers && spr.watchtowers.length) || (spr.barracks && spr.barracks.length) || (spr.scoutcamps && spr.scoutcamps.length) || (spr.hospitals && spr.hospitals.length) || (spr.academies && spr.academies.length) || (spr.alliancecenters && spr.alliancecenters.length) || (spr.quarries && spr.quarries.length) || (spr.stables && spr.stables.length) || (spr.siegeworkshops && spr.siegeworkshops.length) || (spr.archeryranges && spr.archeryranges.length) || (spr.castles && spr.castles.length) || (spr.lyceums && spr.lyceums.length) || (spr.goldmines && spr.goldmines.length) || (spr.tradingposts && spr.tradingposts.length) || (spr.storehouses && spr.storehouses.length) || (spr.shops && spr.shops.length) || (spr.cityhalls && spr.cityhalls.length) || (spr.monuments && spr.monuments.length) || (spr.couriers && spr.couriers.length) || (spr.buildershuts && spr.buildershuts.length) || (spr.mill && spr.mill.length)) {
+      if ((spr.sawmills && spr.sawmills.length) || (spr.taverns && spr.taverns.length) || (spr.watchtowers && spr.watchtowers.length) || (spr.barracks && spr.barracks.length) || (spr.scoutcamps && spr.scoutcamps.length) || (spr.hospitals && spr.hospitals.length) || (spr.academies && spr.academies.length) || (spr.alliancecenters && spr.alliancecenters.length) || (spr.quarries && spr.quarries.length) || (spr.stables && spr.stables.length) || (spr.siegeworkshops && spr.siegeworkshops.length) || (spr.archeryranges && spr.archeryranges.length) || (spr.castles && spr.castles.length) || (spr.lyceums && spr.lyceums.length) || (spr.goldmines && spr.goldmines.length) || (spr.tradingposts && spr.tradingposts.length) || (spr.storehouses && spr.storehouses.length) || (spr.shops && spr.shops.length) || (spr.cityhalls && spr.cityhalls.length) || (spr.monuments && spr.monuments.length) || (spr.couriers && spr.couriers.length) || (spr.buildershuts && spr.buildershuts.length) || (spr.farms && spr.farms.length) || (spr.mill && spr.mill.length)) {
         ctx.save();
         ctx.translate(s / 2 + oxShift, oy);
         drawAnimated(ctx, spr, 0, 0, sc, 0.35);

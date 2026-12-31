@@ -56,7 +56,26 @@
   };
 
   /* ============================== ОБЪЕКТЫ ============================== */
+  const GRID_CELL = 8;
+  const MAP_SPACING = { objObj: 4.5, fortObj: 5, cityObj: 6, fortCity: 6.5, cityCity: 8 };
+  E.MAP_SPACING = MAP_SPACING;
+
   function occKey(x, y) { return x + ',' + y; }
+  function gridKey(cx, cy) { return cx + ',' + cy; }
+  function gridAdd(grid, o) {
+    const gk = gridKey(Math.floor(o.x / GRID_CELL), Math.floor(o.y / GRID_CELL));
+    let bucket = grid.get(gk);
+    if (!bucket) { bucket = []; grid.set(gk, bucket); }
+    bucket.push(o);
+  }
+  function gridDel(grid, o) {
+    const gk = gridKey(Math.floor(o.x / GRID_CELL), Math.floor(o.y / GRID_CELL));
+    const bucket = grid.get(gk);
+    if (!bucket) return;
+    const idx = bucket.indexOf(o);
+    if (idx >= 0) bucket.splice(idx, 1);
+    if (!bucket.length) grid.delete(gk);
+  }
   function buildOcc(w) {
     const occ = new Map();
     for (const id in w.objs) { const o = w.objs[id]; occ.set(occKey(o.x, o.y), id); }
@@ -66,8 +85,19 @@
     }
     return occ;
   }
+  function buildGrid(w) {
+    const g = new Map();
+    for (const id in w.objs) gridAdd(g, w.objs[id]);
+    return g;
+  }
   function occ(w) { if (!w._occ) Object.defineProperty(w, '_occ', { value: buildOcc(w), writable: true, enumerable: false }); return w._occ; }
-  E.resetOcc = function (w) { w._occ = null; if (Object.getOwnPropertyDescriptor(w, '_occ')) w._occ = buildOcc(w); };
+  function objGrid(w) { if (!w._grid) Object.defineProperty(w, '_grid', { value: buildGrid(w), writable: true, enumerable: false }); return w._grid; }
+  E.resetOcc = function (w) {
+    w._occ = null;
+    w._grid = null;
+    if (Object.getOwnPropertyDescriptor(w, '_occ')) w._occ = buildOcc(w);
+    if (Object.getOwnPropertyDescriptor(w, '_grid')) w._grid = buildGrid(w);
+  };
   function free(w, x, y, r) {
     const o = occ(w);
     for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
@@ -76,36 +106,138 @@
     }
     return true;
   }
-  function randomSpot(w, zone, r) {
-    for (let i = 0; i < 400; i++) {
+  function isSpaced(w, x, y, opts) {
+    opts = opts || {};
+    const kind = opts.kind || 'barb';
+    const relax = opts.relax || 0;
+    const ignoreObjId = opts.ignoreObjId || null;
+    const ignorePid = opts.ignorePid || null;
+    const minCity = kind === 'city'
+      ? Math.max(5, MAP_SPACING.cityCity - relax)
+      : kind === 'fort'
+        ? Math.max(4, MAP_SPACING.fortCity - relax)
+        : Math.max(3, MAP_SPACING.cityObj - relax);
+    const minCitySq = minCity * minCity;
+    for (const id in w.players) {
+      if (id === ignorePid) continue;
+      const p = w.players[id];
+      const dx = p.x - x, dy = p.y - y;
+      if (dx * dx + dy * dy < minCitySq) return false;
+    }
+    const g = objGrid(w);
+    const cx = Math.floor(x / GRID_CELL), cy = Math.floor(y / GRID_CELL);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        const bucket = g.get(gridKey(gx, gy));
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i++) {
+          const o = bucket[i];
+          if (o.id === ignoreObjId) continue;
+          const minD = (kind === 'fort' || o.k === 'fort')
+            ? Math.max(3, MAP_SPACING.fortObj - relax)
+            : kind === 'city'
+              ? Math.max(3, MAP_SPACING.cityObj - relax)
+              : Math.max(2.5, MAP_SPACING.objObj - relax);
+          const dx = o.x - x, dy = o.y - y;
+          if (dx * dx + dy * dy < minD * minD) return false;
+        }
+      }
+    }
+    return true;
+  }
+  E.isSpaced = isSpaced;
+
+  function randomSpot(w, zone, r, kind) {
+    const tries = kind === 'fort' ? 320 : 240;
+    for (let i = 0; i < tries; i++) {
       const x = 3 + Math.floor(Math.random() * (w.size - 6));
       const y = 3 + Math.floor(Math.random() * (w.size - 6));
       if (zone && E.zone(w, x, y) !== zone) continue;
-      if (free(w, x, y, r)) return { x: x, y: y };
+      if (free(w, x, y, r) && (!kind || isSpaced(w, x, y, { kind: kind }))) return { x: x, y: y };
     }
     return null;
   }
-  E.findSpawn = function (w, zone) {
-    for (let i = 0; i < 2000; i++) {
-      const s = randomSpot(w, zone, 2);
-      if (!s) continue;
-      // не ближе 6 клеток к другим городам
-      let ok = true;
-      for (const id in w.players) { const p = w.players[id]; if (Math.abs(p.x - s.x) < 6 && Math.abs(p.y - s.y) < 6) { ok = false; break; } }
-      if (ok) return s;
+  function findNearbySpot(w, cx, cy, kind, opts) {
+    opts = opts || {};
+    const r = kind === 'fort' ? 1 : 0;
+    const minD = opts.minDist || (kind === 'fort' ? 7 : 5);
+    const maxD = opts.maxDist || (kind === 'fort' ? 22 : 16);
+    const preferZone = opts.zone || E.zone(w, cx, cy);
+    const rings = [
+      { lo: minD, hi: maxD, zone: preferZone, tries: 120, relax: 0 },
+      { lo: minD, hi: maxD + 10, zone: 0, tries: 120, relax: 0 },
+      { lo: maxD, hi: maxD + 22, zone: 0, tries: 100, relax: 0 }
+    ];
+    for (let ri = 0; ri < rings.length; ri++) {
+      const rg = rings[ri];
+      for (let i = 0; i < rg.tries; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = rg.lo + Math.random() * (rg.hi - rg.lo);
+        const x = Math.round(cx + Math.cos(ang) * dist);
+        const y = Math.round(cy + Math.sin(ang) * dist);
+        if (x < 3 || y < 3 || x >= w.size - 3 || y >= w.size - 3) continue;
+        if (x === cx && y === cy) continue;
+        if (rg.zone && E.zone(w, x, y) !== rg.zone) continue;
+        if (free(w, x, y, r) && isSpaced(w, x, y, { kind: kind, relax: rg.relax, ignoreObjId: opts.ignoreObjId })) return { x: x, y: y };
+      }
     }
-    return randomSpot(w, 0, 1) || { x: Math.floor(w.size / 2), y: Math.floor(w.size / 2) };
+    // Детерминированный обход ближайших целых клеток по возрастанию радиуса, если случайные пробы не попали в окно
+    const scanMax = Math.min(42, maxD + 20);
+    const minD2 = minD * minD;
+    for (let rad = minD; rad <= scanMax; rad++) {
+      const rLo2 = (rad - 0.5) * (rad - 0.5);
+      const rHi2 = (rad + 0.5) * (rad + 0.5);
+      for (let dx = -rad; dx <= rad; dx++) {
+        const x = cx + dx;
+        if (x < 3 || x >= w.size - 3) continue;
+        for (let dy = -rad; dy <= rad; dy++) {
+          const d2 = dx * dx + dy * dy;
+          if (d2 < minD2 || d2 < rLo2 || d2 > rHi2) continue;
+          const y = cy + dy;
+          if (y < 3 || y >= w.size - 3) continue;
+          if (free(w, x, y, r) && isSpaced(w, x, y, { kind: kind, relax: 0, ignoreObjId: opts.ignoreObjId })) return { x: x, y: y };
+        }
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      const fb = randomSpot(w, preferZone, r, kind) || randomSpot(w, 0, r, kind);
+      if (fb && Math.hypot(fb.x - cx, fb.y - cy) >= minD) return fb;
+    }
+    return randomSpot(w, preferZone, r, kind) || randomSpot(w, 0, r, kind);
+  }
+  E.findNearbySpot = findNearbySpot;
+
+  E.findSpawn = function (w, zone) {
+    for (let i = 0; i < 600; i++) {
+      const s = randomSpot(w, zone, 2, 'city');
+      if (s) return s;
+    }
+    for (let i = 0; i < 800; i++) {
+      const s = randomSpot(w, zone, 1, 'city');
+      if (s) return s;
+    }
+    for (let i = 0; i < 600; i++) {
+      const s = randomSpot(w, 0, 1, 'city');
+      if (s) return s;
+    }
+    for (let i = 0; i < 600; i++) {
+      const s = randomSpot(w, zone, 1, null);
+      if (s && isSpaced(w, s.x, s.y, { kind: 'city', relax: 1 })) return s;
+    }
+    return randomSpot(w, 0, 1, null) || { x: Math.floor(w.size / 2), y: Math.floor(w.size / 2) };
   };
   function addObj(w, o) {
     o.id = 'o' + (w.nextId++);
     w.objs[o.id] = o;
     occ(w).set(occKey(o.x, o.y), o.id);
+    gridAdd(objGrid(w), o);
     return o;
   }
   function delObj(w, id) {
     const o = w.objs[id];
     if (!o) return;
     occ(w).delete(occKey(o.x, o.y));
+    gridDel(objGrid(w), o);
     delete w.objs[id];
   }
   E.delObj = delObj;
@@ -117,38 +249,122 @@
   function nodeLevelFor(zone) { return zone === 1 ? E.rand(1, 2) : zone === 2 ? E.rand(2, 4) : E.rand(4, 5); }
   // уровень в пределах, заданных в админке
   function inRange(lvl, lo, hi) { return lvl >= lo && lvl <= hi ? lvl : E.rand(lo, hi); }
-  function spawnBarb(w, zone, lvl) {
-    const s = randomSpot(w, zone, 0);
+  function spawnBarb(w, zone, lvl, spot) {
+    const s = spot || randomSpot(w, zone, 0, 'barb');
     if (!s) return null;
+    const z = zone || E.zone(w, s.x, s.y);
     const c = E.gcfg(w).barb;
-    lvl = lvl ? E.clamp(lvl, 1, D.BARB_MAX) : inRange(barbLevelFor(zone || 1), c.minLvl, c.maxLvl);
+    lvl = lvl ? E.clamp(lvl, 1, D.BARB_MAX) : inRange(barbLevelFor(z), c.minLvl, c.maxLvl);
     const army = D.barbarianArmy(lvl);
     const n = Math.max(1, Math.round(army.total * c.power));
     return addObj(w, { k: 'barb', x: s.x, y: s.y, lvl: lvl, n: n, max: n });
   }
-  function spawnNode(w, zone, res, lvl) {
-    const s = randomSpot(w, zone, 0);
+  function spawnNode(w, zone, res, lvl, spot) {
+    const s = spot || randomSpot(w, zone, 0, 'node');
     if (!s) return null;
+    const z = zone || E.zone(w, s.x, s.y);
     const r = Math.random();
     res = D.NODES[res] ? res : r < 0.04 ? 'gems' : r < 0.34 ? 'food' : r < 0.64 ? 'wood' : r < 0.84 ? 'stone' : 'gold';
-    lvl = lvl ? E.clamp(lvl, 1, 5) : nodeLevelFor(zone || 1);
+    lvl = lvl ? E.clamp(lvl, 1, 5) : nodeLevelFor(z);
     const amount = Math.max(1, Math.round(D.NODES[res].amount[lvl - 1] * E.gcfg(w).node.amount));
     return addObj(w, { k: 'node', x: s.x, y: s.y, lvl: lvl, res: res, amount: amount, max: amount, occ: null });
   }
-  function spawnFort(w, lvl) {
+  function spawnFort(w, lvl, spot) {
     const c = E.gcfg(w).fort;
-    const zone = Math.random() < 0.6 ? 2 : 3;
-    const s = randomSpot(w, zone, 1) || randomSpot(w, 0, 1);
+    const zone = spot ? E.zone(w, spot.x, spot.y) : (Math.random() < 0.6 ? 2 : 3);
+    const s = spot || randomSpot(w, zone, 1, 'fort') || randomSpot(w, 0, 1, 'fort');
     if (!s) return null;
     lvl = lvl ? E.clamp(lvl, 1, D.FORT_MAX) : inRange(zone === 2 ? E.rand(1, 3) : E.rand(3, D.FORT_MAX), c.minLvl, c.maxLvl);
     const army = D.fortArmy(lvl);
     const n = Math.max(1, Math.round(army.total * c.power));
     return addObj(w, { k: 'fort', x: s.x, y: s.y, lvl: lvl, n: n, max: n });
   }
-  // сколько объектов должно быть на карте: из админки или по площади карты
+  // Немедленное возрождение неподалёку после победы над варварами / крепостью или полного сбора ресурсной точки
+  E.respawnNearby = function (w, oldObj) {
+    if (!oldObj) return null;
+    const c = E.gcfg(w);
+    const z = E.zone(w, oldObj.x, oldObj.y);
+    if (oldObj.k === 'barb') {
+      if (!c.barb.respawn) return null;
+      const spot = findNearbySpot(w, oldObj.x, oldObj.y, 'barb', { zone: z });
+      if (!spot) return null;
+      const lvl = inRange(E.clamp(oldObj.lvl + E.rand(-1, 1), 1, D.BARB_MAX), c.barb.minLvl, c.barb.maxLvl);
+      return spawnBarb(w, E.zone(w, spot.x, spot.y), lvl, spot);
+    }
+    if (oldObj.k === 'node') {
+      if (!c.node.respawn) return null;
+      const spot = findNearbySpot(w, oldObj.x, oldObj.y, 'node', { zone: z });
+      if (!spot) return null;
+      return spawnNode(w, E.zone(w, spot.x, spot.y), oldObj.res, oldObj.lvl, spot);
+    }
+    if (oldObj.k === 'fort') {
+      if (!c.fort.respawn) return null;
+      const spot = findNearbySpot(w, oldObj.x, oldObj.y, 'fort', { zone: z });
+      if (!spot) return null;
+      const lvl = inRange(oldObj.lvl, c.fort.minLvl, c.fort.maxLvl);
+      return spawnFort(w, lvl, spot);
+    }
+    return null;
+  };
+  // Развести слишком тесно стоящие объекты (безопасно для уже существующих миров при загрузке)
+  E.spreadCrowdedObjects = function (w) {
+    const busy = new Set();
+    for (const id in (w.marches || {})) { const m = w.marches[id]; if (m.target) busy.add(m.target); }
+    for (const id in (w.rallies || {})) { const r = w.rallies[id]; if (r.target) busy.add(r.target); }
+    let moved = 0, removed = 0;
+    const oMap = occ(w), g = objGrid(w);
+    for (const id of Object.keys(w.objs)) {
+      const o = w.objs[id];
+      if (!o || o.occ || busy.has(id)) continue;
+      if (isSpaced(w, o.x, o.y, { kind: o.k, ignoreObjId: id })) continue;
+      const spot = findNearbySpot(w, o.x, o.y, o.k, { minDist: 4, maxDist: 18, zone: E.zone(w, o.x, o.y), ignoreObjId: id });
+      if (spot) {
+        oMap.delete(occKey(o.x, o.y));
+        gridDel(g, o);
+        o.x = spot.x; o.y = spot.y;
+        oMap.set(occKey(o.x, o.y), o.id);
+        gridAdd(g, o);
+        moved++;
+      } else {
+        delObj(w, id);
+        removed++;
+      }
+    }
+    return { moved: moved, removed: removed };
+  };
+  // Освободить зону вокруг нового/перенесённого города от слишком близких свободных объектов
+  E.clearObjectsNearCity = function (w, p) {
+    if (!p) return 0;
+    const busy = new Set();
+    for (const id in (w.marches || {})) { const m = w.marches[id]; if (m.target) busy.add(m.target); }
+    for (const id in (w.rallies || {})) { const r = w.rallies[id]; if (r.target) busy.add(r.target); }
+    const oMap = occ(w), g = objGrid(w);
+    let moved = 0;
+    for (const id of Object.keys(w.objs)) {
+      const o = w.objs[id];
+      if (!o || o.occ || busy.has(id)) continue;
+      const minD = o.k === 'fort' ? MAP_SPACING.fortCity : MAP_SPACING.cityObj;
+      const dx = o.x - p.x, dy = o.y - p.y;
+      if (dx * dx + dy * dy >= minD * minD) continue;
+      const spot = findNearbySpot(w, o.x, o.y, o.k, { minDist: Math.ceil(minD) + 1, maxDist: 22, zone: E.zone(w, o.x, o.y), ignoreObjId: id });
+      if (spot) {
+        oMap.delete(occKey(o.x, o.y));
+        gridDel(g, o);
+        o.x = spot.x; o.y = spot.y;
+        oMap.set(occKey(o.x, o.y), o.id);
+        gridAdd(g, o);
+        moved++;
+      } else {
+        delObj(w, id);
+        moved++;
+      }
+    }
+    return moved;
+  };
+  // сколько объектов должно быть на карте: из админки или по площади карты (с запасом для просторной расстановки)
   function targets(w) {
     const area = w.size * w.size, c = E.gcfg(w);
-    return { barb: c.barb.count || Math.round(area / 55), node: c.node.count || Math.round(area / 70), fort: c.fort.count || Math.round(area / 1300) };
+    return { barb: c.barb.count || Math.round(area / 135), node: c.node.count || Math.round(area / 155), fort: c.fort.count || Math.round(area / 1800) };
   }
   E.mapTargets = targets;
   const zoneRoll = () => { const r = Math.random(); return r < 0.5 ? 1 : r < 0.85 ? 2 : 3; };
@@ -201,12 +417,12 @@
       v: E.VERSION, seed: o.seed || Math.floor(Math.random() * 1e9), size: o.size || 240, mode: o.mode || 'online', created: now,
       nextId: 1, players: {}, alliances: {}, objs: {}, marches: {}, chat: [], events: [], lastSpawn: now, lastBotThink: now
     };
-    populate(w, 1e6);
     const nb = o.bots == null ? 16 : o.bots;
     if (nb > 0) E.createBots(w, nb, now);
+    populate(w, 1e6);
     return w;
   };
-  E.migrateWorld = function (w) { E.resetOcc(w); };
+  E.migrateWorld = function (w) { E.resetOcc(w); E.spreadCrowdedObjects(w); };
 
   /* ============================== ТЕЛЕПОРТ ============================== */
   E.hasOutgoingAttack = function (w, p) {
@@ -235,6 +451,7 @@
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) o.delete(occKey(p.x + dx, p.y + dy));
     p.x = spot.x; p.y = spot.y;
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) o.set(occKey(p.x + dx, p.y + dy), 'p:' + p.id);
+    E.clearObjectsNearCity(w, p);
     return {};
   };
 
@@ -599,6 +816,7 @@
       E.daily(p, 'barb', 1, now);
       report.reward = { xp: xp, res: got, items: items, levelUps: ups };
       delObj(w, o.id);
+      E.respawnNearby(w, o);
     } else {
       o.n = Math.max(1, Math.round(o.n - barbLost));
     }
@@ -729,7 +947,10 @@
     const o = w.objs[m.target];
     const p = w.players[m.pid];
     const elapsed = Math.max(0, Math.min(now, m.gEnd) - m.gStart);
-    const got = Math.min(m.gAmount, Math.floor(m.gRate * elapsed / 3600000));
+    const completed = !early && now >= m.gEnd;
+    const got = completed
+      ? Math.min(o ? o.amount : m.gAmount, Math.round(m.gAmount))
+      : Math.min(m.gAmount, Math.floor(m.gRate * elapsed / 3600000));
     if (got > 0) {
       m.load[m.gRes] = (m.load[m.gRes] || 0) + got;
       if (p) {
@@ -740,7 +961,11 @@
     if (o) {
       o.amount -= got;
       if (o.occ === m.id) o.occ = null;
-      if (o.amount <= (o.res === 'gems' ? 1 : 100)) delObj(w, o.id);
+      if (o.amount <= (o.res === 'gems' ? 1 : 100)) {
+        delObj(w, o.id);
+        E.respawnNearby(w, o);
+        E.ev(w, 'all', { type: 'mapRefresh', x: o.x, y: o.y });
+      }
     }
     sendBack(w, m, now);
     if (p && !p.bot) E.markDirty(w, 'gather_finish');
@@ -989,7 +1214,7 @@
       for (const u in res.B.lost) { t.troops[u] = Math.max(0, (t.troops[u] || 0) - Math.round(res.B.lost[u])); if (!t.troops[u]) delete t.troops[u]; }
       t.stats.killPts = (t.stats.killPts || 0) + killPoints(res.A.lost);
     } else if (!win) o.n = Math.max(1, Math.round(o.n - defLost));
-    else delObj(w, o.id);
+    else { delObj(w, o.id); E.respawnNearby(w, o); }
     const totalStart = E.troopTotal(main.troops) || 1;
     // распределяем потери и награды по участникам
     members.forEach((m) => {

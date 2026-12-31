@@ -6,15 +6,19 @@
   const A = window.Art;
   const E = window.Engine;
   const D = window.GameData;
-  const TW = 64, TH = 32, CHUNK = 16, CS = 0.6; // CS — масштаб кэша чанков
+  const WT = window.WorldTerrain;
+  const TW = 64, TH = 32, CHUNK = 16;
 
-  const TERR_COL = ['#7aa653', '#4f8a3e', '#8a8273', '#3f74ad', '#c8b47a', '#e8ecef'];
-  const WATER = ['#5fa3cf', '#4d8fc2', '#3f7bb3', '#356aa0'];
+  const TERR_COL = (WT && WT.TERR_COL) || ['#6c9646', '#4c7333', '#7c8076', '#2e7297', '#d9b672', '#dce6ee'];
   const WMap = {
     cam: { x: 0, y: 0, z: 0.6 },
     meta: null,
     data: { objs: [], cities: [], marches: [] },
     chunks: new Map(),
+    staleChunks: new Map(),
+    clearings: [],
+    _clearingsKey: '',
+    chunkScale: 0.82,
     lastFetch: 0, lastFetchC: null,
     effects: [],
     sel: null,
@@ -29,6 +33,8 @@
     if (WMap.meta && WMap.meta.seed === meta.seed) return;
     WMap.meta = meta;
     WMap.chunks.clear();
+    WMap.staleChunks.clear();
+    WMap._clearingsKey = '';
     WMap.terrainCache = new Uint8Array(meta.size * meta.size);
     for (let y = 0; y < meta.size; y++) for (let x = 0; x < meta.size; x++) WMap.terrainCache[y * meta.size + x] = E.terrain(meta.seed, meta.size, x, y);
     WMap.buildMini();
@@ -41,116 +47,134 @@
   WMap.terr = terr;
   function zoneOf(x, y) { return E.zone(WMap.meta, x, y); }
 
-  /* ------------------------------ чанки ------------------------------ */
-  function buildChunk(cx, cy) {
-    const W = (CHUNK * 2) * TW / 2 + TW, H = (CHUNK * 2) * TH / 2 + 140;
+  function currentPerf(W) {
+    const low = Boolean(window.G && window.G.lowGfx);
+    const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
+    if (WT && WT.getPerfProfile) return WT.getPerfProfile(W, dpr, low);
+    return { mobile: W <= 860, chunkScale: low ? 0.56 : 0.82, maxChunksPerFrame: 2, maxCachedChunks: 56, waterGlintStep: 2, showCloudShadows: !low, showAmbientActors: !low, animMinZoom: 0.42, labelMinZoom: 0.38 };
+  }
+
+  /* ------------------------------ лесные поляны под постройками ------------------------------ */
+  function chunkClearings(cx, cy) {
+    const bx = cx * CHUNK, by = cy * CHUNK;
+    const x0 = bx - 5, x1 = bx + CHUNK + 5, y0 = by - 5, y1 = by + CHUNK + 5;
+    const local = [];
+    let sig = '';
+    for (let i = 0; i < WMap.clearings.length; i++) {
+      const cl = WMap.clearings[i];
+      if (cl.x >= x0 && cl.x <= x1 && cl.y >= y0 && cl.y <= y1) {
+        local.push(cl);
+        sig += cl.x + ',' + cl.y + ',' + cl.kind + ';';
+      }
+    }
+    return { list: local, sig: sig };
+  }
+
+  function syncClearings(st) {
+    if (!WT || !WT.buildClearings) return;
+    const d = WMap.data || {};
+    const objs = d.objs || [];
+    const cities = d.cities || [];
+    let key = (st && st.x != null ? st.x + ',' + st.y : '') + '|' + objs.length + '|' + cities.length + '|';
+    for (let i = 0; i < objs.length; i++) { const o = objs[i]; key += o.x + ',' + o.y + o.k + ';'; }
+    for (let i = 0; i < cities.length; i++) { const ci = cities[i]; key += ci.x + ',' + ci.y + ';'; }
+    if (key === WMap._clearingsKey) return;
+    WMap._clearingsKey = key;
+    WMap.clearings = WT.buildClearings(objs, cities, st && st.x != null ? { x: st.x, y: st.y } : null);
+    for (const [k, ch] of WMap.chunks) {
+      const info = chunkClearings(ch.cx, ch.cy);
+      if (info.sig !== ch.clearingSig) {
+        WMap.staleChunks.set(k, ch);
+        WMap.chunks.delete(k);
+      }
+    }
+  }
+
+  /* ------------------------------ чанки (запекание рельефа и декора) ------------------------------ */
+  function buildChunk(cx, cy, cs) {
+    const W = (CHUNK * 2) * TW / 2 + TW, H = (CHUNK * 2) * TH / 2 + 168;
     const c = document.createElement('canvas');
-    c.width = Math.ceil(W * CS); c.height = Math.ceil(H * CS);
+    c.width = Math.ceil(W * cs); c.height = Math.ceil(H * cs);
     const ctx = c.getContext('2d');
-    ctx.scale(CS, CS);
+    ctx.scale(cs, cs);
     // начало: клетка (cx*16, cy*16) → верхний угол чанка
-    const ox = CHUNK * TW / 2 + TW / 2, oy = 110;
+    const ox = CHUNK * TW / 2 + TW / 2, oy = 128;
     ctx.translate(ox, oy);
     const bx = cx * CHUNK, by = cy * CHUNK;
     const seed = WMap.meta.seed;
     const decor = [];
-    const isW = (x, y) => terr(x, y) === 3;
+    const cl = chunkClearings(cx, cy);
+    const localClearings = cl.list;
+
     for (let s = 0; s < CHUNK * 2 - 1; s++) {
       for (let i = 0; i < CHUNK; i++) {
         const lx = i, ly = s - i;
         if (ly < 0 || ly >= CHUNK) continue;
         const gx = bx + lx, gy = by + ly;
-        const t = terr(gx, gy);
         const p = iso(lx, ly);
-        const h = E.hash2(seed, gx, gy);
-        let col = TERR_COL[t];
-        let nearW = false;
-        if (t === 3) {
-          // глубина: расстояние до суши
-          let dp = 3;
-          for (let r = 1; r <= 3 && dp === 3; r++) {
-            for (let dx = -r; dx <= r && dp === 3; dx++) for (let dy = -r; dy <= r; dy++) if (!isW(gx + dx, gy + dy)) { dp = r - 1; break; }
+
+        if (WT && WT.computeBiomeTileStyle && WT.drawTerrainTile) {
+          const info = WT.computeBiomeTileStyle(terr, seed, gx, gy, localClearings);
+          WT.drawTerrainTile(ctx, info, p[0], p[1], TW, TH);
+          if (info.t !== 3) {
+            // Граница зон королевства — пунктир
+            const z = zoneOf(gx, gy);
+            const R0 = [p[0] + TW / 2, p[1]], B0 = [p[0], p[1] + TH / 2], L0 = [p[0] - TW / 2, p[1]];
+            const zR = zoneOf(gx + 1, gy) !== z, zD = zoneOf(gx, gy + 1) !== z;
+            if (zR || zD) {
+              ctx.strokeStyle = 'rgba(155,46,28,0.52)'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]);
+              if (zR) { ctx.beginPath(); ctx.moveTo(R0[0], R0[1]); ctx.lineTo(B0[0], B0[1]); ctx.stroke(); }
+              if (zD) { ctx.beginPath(); ctx.moveTo(B0[0], B0[1]); ctx.lineTo(L0[0], L0[1]); ctx.stroke(); }
+              ctx.setLineDash([]);
+            }
+            const dec = WT.computeDecorPlacements(terr, seed, gx, gy, p[0], p[1], TW, TH, localClearings);
+            for (let k = 0; k < dec.length; k++) decor.push(dec[k]);
           }
-          col = WATER[dp];
         } else {
-          nearW = isW(gx + 1, gy) || isW(gx - 1, gy) || isW(gx, gy + 1) || isW(gx, gy - 1);
-          if (nearW && t !== 2 && t !== 5) col = A.mix(col, '#dccb92', 0.7);
-          if (t === 0) { const n2 = Math.sin(gx * 0.21 + seed) * Math.cos(gy * 0.17); col = A.mix(col, n2 > 0 ? '#86b25c' : '#6e9a4a', Math.abs(n2) * 0.5); }
+          const t = terr(gx, gy);
+          ctx.fillStyle = TERR_COL[t] || '#6c9646';
+          ctx.beginPath(); ctx.moveTo(p[0], p[1] - TH / 2 - 0.5); ctx.lineTo(p[0] + TW / 2 + 0.5, p[1]); ctx.lineTo(p[0], p[1] + TH / 2 + 0.5); ctx.lineTo(p[0] - TW / 2 - 0.5, p[1]); ctx.closePath(); ctx.fill();
         }
-        col = A.shade(col, (h - 0.5) * (t === 3 ? 0.025 : 0.08));
-        ctx.fillStyle = col;
-        ctx.beginPath(); ctx.moveTo(p[0], p[1] - TH / 2 - 0.5); ctx.lineTo(p[0] + TW / 2 + 0.5, p[1]); ctx.lineTo(p[0], p[1] + TH / 2 + 0.5); ctx.lineTo(p[0] - TW / 2 - 0.5, p[1]); ctx.closePath(); ctx.fill();
-        const T0 = [p[0], p[1] - TH / 2], R0 = [p[0] + TW / 2, p[1]], B0 = [p[0], p[1] + TH / 2], L0 = [p[0] - TW / 2, p[1]];
-        if (t === 3) {
-          // пена у берега вдоль общих рёбер
-          ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-          const edge = (a, b) => { const ix = (p[0] - (a[0] + b[0]) / 2) * 0.16, iy = (p[1] - (a[1] + b[1]) / 2) * 0.16; ctx.beginPath(); ctx.moveTo(a[0] + ix, a[1] + iy); ctx.lineTo(b[0] + ix, b[1] + iy); ctx.stroke(); };
-          if (!isW(gx - 1, gy)) edge(L0, T0);
-          if (!isW(gx, gy - 1)) edge(T0, R0);
-          if (!isW(gx + 1, gy)) edge(R0, B0);
-          if (!isW(gx, gy + 1)) edge(B0, L0);
-          ctx.lineCap = 'butt';
-          if (h > 0.72) { ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(p[0] - 9 + h * 6, p[1] + 2); ctx.quadraticCurveTo(p[0] - 3 + h * 6, p[1] - 1, p[0] + 4 + h * 6, p[1] + 2); ctx.stroke(); }
-        } else {
-          // трава, цветы, сухостой, снег
-          const r = A.rnd(Math.floor(h * 4294967296));
-          if (t === 0 || t === 1) {
-            ctx.strokeStyle = t === 1 ? 'rgba(20,50,20,0.35)' : 'rgba(40,80,25,0.35)'; ctx.lineWidth = 0.9;
-            for (let k = 0; k < 3; k++) { const x = p[0] + (r() - 0.5) * 36, y = p[1] + (r() - 0.5) * 14; ctx.beginPath(); ctx.moveTo(x - 1.2, y); ctx.lineTo(x - 1.8, y - 3); ctx.moveTo(x, y); ctx.lineTo(x, y - 3.6); ctx.moveTo(x + 1.2, y); ctx.lineTo(x + 2, y - 2.8); ctx.stroke(); }
-            if (t === 0 && h < 0.12) { for (let k = 0; k < 4; k++) { ctx.fillStyle = ['#f1e05a', '#ffffff', '#e86a8a', '#b07ae8'][Math.floor(r() * 4)]; ctx.beginPath(); ctx.arc(p[0] + (r() - 0.5) * 30, p[1] + (r() - 0.5) * 12, 1.2, 0, 7); ctx.fill(); } }
-          } else if (t === 4) {
-            ctx.strokeStyle = 'rgba(120,90,40,0.35)'; ctx.lineWidth = 0.8;
-            for (let k = 0; k < 2; k++) { const x = p[0] + (r() - 0.5) * 34, y = p[1] + (r() - 0.5) * 12; ctx.beginPath(); ctx.moveTo(x - 2, y); ctx.lineTo(x - 3, y - 3); ctx.moveTo(x, y); ctx.lineTo(x + 1, y - 3.4); ctx.stroke(); }
-          } else if (t === 5) {
-            ctx.fillStyle = 'rgba(150,175,210,0.25)'; ctx.beginPath(); ctx.ellipse(p[0] + (r() - 0.5) * 20, p[1] + (r() - 0.5) * 8, 8, 2.5, 0, 0, 7); ctx.fill();
-          } else if (t === 2) {
-            ctx.fillStyle = 'rgba(60,50,40,0.18)'; ctx.fillRect(p[0] + (r() - 0.5) * 30, p[1] + (r() - 0.5) * 10, 3, 1.5);
-          }
-          // граница зон — пунктир
-          const z = zoneOf(gx, gy);
-          ctx.strokeStyle = 'rgba(140,40,25,0.5)'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]);
-          if (zoneOf(gx + 1, gy) !== z) { ctx.beginPath(); ctx.moveTo(R0[0], R0[1]); ctx.lineTo(B0[0], B0[1]); ctx.stroke(); }
-          if (zoneOf(gx, gy + 1) !== z) { ctx.beginPath(); ctx.moveTo(B0[0], B0[1]); ctx.lineTo(L0[0], L0[1]); ctx.stroke(); }
-          ctx.setLineDash([]);
-        }
-        if (t === 1 && h < 0.85) decor.push(['tree', Math.floor(h * 60) % 6, lx + (h - 0.5) * 0.4, ly + (h * 7 % 1 - 0.5) * 0.4]);
-        if (t === 1 && h < 0.35) decor.push(['tree', Math.floor(h * 140) % 6, lx + 0.3, ly - 0.25]);
-        if (t === 1 && h > 0.9) decor.push(['bush', Math.floor(h * 99) % 3, lx - 0.2, ly + 0.2]);
-        if (t === 2) decor.push(['mount', Math.floor(h * 3), lx, ly]);
-        if (t === 0) {
-          if (h > 0.965) decor.push(['tree', Math.floor(h * 600) % 6, lx, ly]);
-          else if (h > 0.93) decor.push(['bush', Math.floor(h * 300) % 3, lx + 0.1, ly - 0.1]);
-          else if (h > 0.915) decor.push(['rock', Math.floor(h * 300) % 3, lx, ly]);
-          else if (h > 0.89 && !nearW) decor.push(['flowers', Math.floor(h * 500) % 5, lx, ly]);
-          if (nearW && h < 0.25) decor.push(['reeds', Math.floor(h * 30) % 3, lx, ly]);
-        }
-        if (t === 4) { if (h > 0.93) decor.push(['dry', Math.floor(h * 300) % 3, lx, ly]); else if (h > 0.9) decor.push(['rock', Math.floor(h * 300) % 3, lx, ly]); }
-        if (t === 5 && h > 0.78) decor.push(['snowpine', Math.floor(h * 30) % 3, lx, ly]);
       }
     }
-    decor.sort((a, b) => (a[2] + a[3]) - (b[2] + b[3]));
-    decor.forEach((d) => {
-      const spr = A.mapDecor(d[0], d[1]);
-      const p = iso(d[2], d[3]);
-      const sc = d[0] === 'mount' ? 0.95 : 0.78;
-      ctx.drawImage(spr.canvas, p[0] - spr.ox * sc, p[1] - spr.oy * sc, spr.w * sc, spr.h * sc);
-    });
-    return { canvas: c, ox: ox, oy: oy, used: performance.now() };
+
+    decor.sort((a, b) => a.y - b.y);
+    for (let i = 0; i < decor.length; i++) {
+      const d = decor[i];
+      const spr = A.mapDecor(d.kind, d.v);
+      const sc = d.s || 0.85;
+      ctx.drawImage(spr.canvas, d.x - spr.ox * sc, d.y - spr.oy * sc, spr.w * sc, spr.h * sc);
+    }
+    return { canvas: c, ox: ox, oy: oy, cs: cs, cx: cx, cy: cy, clearingSig: cl.sig, used: performance.now() };
   }
-  function getChunk(cx, cy) {
-    const k = cx + ',' + cy;
-    let ch = WMap.chunks.get(k);
-    if (!ch) {
-      ch = buildChunk(cx, cy);
-      WMap.chunks.set(k, ch);
-      if (WMap.chunks.size > 70) {
-        let oldest = null, ot = Infinity;
-        for (const [kk, v] of WMap.chunks) if (v.used < ot) { ot = v.used; oldest = kk; }
-        WMap.chunks.delete(oldest);
-      }
+
+  function evictChunks(maxCached) {
+    while (WMap.chunks.size > maxCached) {
+      let oldest = null, ot = Infinity;
+      for (const [kk, v] of WMap.chunks) if (v.used < ot) { ot = v.used; oldest = kk; }
+      if (!oldest) break;
+      WMap.chunks.delete(oldest);
+      WMap.staleChunks.delete(oldest);
     }
-    ch.used = performance.now();
-    return ch;
+    if (WMap.staleChunks.size > 32) WMap.staleChunks.clear();
+  }
+
+  // Лёгкая мгновенная заглушка на 1 кадр, пока чанк стоит в очереди на прогрессивную генерацию (убирает лаги свайпа на телефонах)
+  function drawChunkPlaceholder(ctx, cx, cy) {
+    const bx = cx * CHUNK, by = cy * CHUNK;
+    const pTop = iso(bx, by);
+    const pRight = iso(bx + CHUNK, by);
+    const pBot = iso(bx + CHUNK, by + CHUNK);
+    const pLeft = iso(bx, by + CHUNK);
+    const midT = terr(bx + (CHUNK >> 1), by + (CHUNK >> 1));
+    ctx.fillStyle = TERR_COL[midT] || '#6c9646';
+    ctx.beginPath();
+    ctx.moveTo(pTop[0], pTop[1] - TH / 2);
+    ctx.lineTo(pRight[0], pRight[1]);
+    ctx.lineTo(pBot[0], pBot[1] + TH / 2);
+    ctx.lineTo(pLeft[0], pLeft[1]);
+    ctx.closePath();
+    ctx.fill();
   }
 
   /* ------------------------------ камера ------------------------------ */
@@ -179,7 +203,14 @@
   WMap.render = function (ctx, W, H, t, st, now) {
     if (!WMap.meta) return;
     const c = WMap.cam;
-    ctx.fillStyle = '#2f5f8f'; ctx.fillRect(0, 0, W, H);
+    const perf = currentPerf(W);
+    if (Math.abs(WMap.chunkScale - perf.chunkScale) > 0.04) {
+      WMap.chunkScale = perf.chunkScale;
+      WMap.chunks.clear();
+      WMap.staleChunks.clear();
+    }
+    syncClearings(st);
+    ctx.fillStyle = '#23567d'; ctx.fillRect(0, 0, W, H);
     // видимые клетки
     const corners = [WMap.toTile(0, 0, W, H), WMap.toTile(W, 0, W, H), WMap.toTile(0, H, W, H), WMap.toTile(W, H, W, H)];
     const minx = Math.min.apply(null, corners.map((q) => q[0])) - 2, maxx = Math.max.apply(null, corners.map((q) => q[0])) + 2;
@@ -187,35 +218,70 @@
     const S = WMap.meta.size;
     const cx0 = Math.max(0, Math.floor(minx / CHUNK)), cx1 = Math.min(Math.ceil(S / CHUNK) - 1, Math.floor(maxx / CHUNK));
     const cy0 = Math.max(0, Math.floor(miny / CHUNK)), cy1 = Math.min(Math.ceil(S / CHUNK) - 1, Math.floor(maxy / CHUNK));
+    const centerT = WMap.centerTile(W, H);
+    const centerCx = centerT[0] / CHUNK, centerCy = centerT[1] / CHUNK;
+
     ctx.save();
     ctx.translate(W / 2, H / 2); ctx.scale(c.z, c.z); ctx.translate(-c.x, -c.y);
+
+    // Прогрессивное запекание недостающих чанков (от центра экрана, строго по бюджету кадра — плавно на телефонах!)
     const list = [];
-    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) list.push([cx, cy]);
-    list.sort((a, b) => (a[0] + a[1]) - (b[0] + b[1]));
-    for (const q of list) {
-      const ch = getChunk(q[0], q[1]);
-      const p = iso(q[0] * CHUNK, q[1] * CHUNK);
-      ctx.drawImage(ch.canvas, p[0] - ch.ox, p[1] - ch.oy, ch.canvas.width / CS, ch.canvas.height / CS);
+    const missing = [];
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        list.push([cx, cy]);
+        if (!WMap.chunks.has(cx + ',' + cy)) missing.push({ cx: cx, cy: cy });
+      }
     }
-    // блики на воде
-    if (c.z > 0.4 && !(window.G && window.G.lowGfx)) {
+    if (missing.length) {
+      const ordered = WT && WT.sortChunksByPriority ? WT.sortChunksByPriority(missing, centerCx, centerCy) : missing;
+      const limit = Math.min(ordered.length, perf.maxChunksPerFrame);
+      for (let i = 0; i < limit; i++) {
+        const m = ordered[i];
+        const key = m.cx + ',' + m.cy;
+        WMap.chunks.set(key, buildChunk(m.cx, m.cy, perf.chunkScale));
+        WMap.staleChunks.delete(key);
+      }
+      evictChunks(perf.maxCachedChunks);
+    }
+
+    list.sort((a, b) => (a[0] + a[1]) - (b[0] + b[1]));
+    const stampNow = performance.now();
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i];
+      const key = q[0] + ',' + q[1];
+      const ch = WMap.chunks.get(key) || WMap.staleChunks.get(key);
+      if (ch) {
+        ch.used = stampNow;
+        const p = iso(q[0] * CHUNK, q[1] * CHUNK);
+        ctx.drawImage(ch.canvas, p[0] - ch.ox, p[1] - ch.oy, ch.canvas.width / ch.cs, ch.canvas.height / ch.cs);
+      } else {
+        drawChunkPlaceholder(ctx, q[0], q[1]);
+      }
+    }
+
+    // Лёгкие блики на воде (с шагом LOD для мобильных)
+    if (c.z > 0.44 && perf.waterGlintStep <= 2) {
       const seed = WMap.meta.seed;
-      for (let gy = Math.max(0, miny); gy <= Math.min(S - 1, maxy); gy++) for (let gx = Math.max(0, minx); gx <= Math.min(S - 1, maxx); gx++) {
+      const step = perf.waterGlintStep;
+      const y0 = Math.max(0, miny), y1 = Math.min(S - 1, maxy);
+      const x0 = Math.max(0, minx), x1 = Math.min(S - 1, maxx);
+      for (let gy = y0; gy <= y1; gy += step) for (let gx = x0; gx <= x1; gx += step) {
         if (terr(gx, gy) !== 3) continue;
         const h = E.hash2(seed + 7, gx, gy);
-        if (h > 0.16) continue;
+        if (h > 0.14) continue;
         const k = Math.sin(t * 1.6 + h * 60);
-        if (k < 0.2) continue;
+        if (k < 0.25) continue;
         const p = iso(gx + (h * 37 % 1 - 0.5) * 0.6, gy + (h * 53 % 1 - 0.5) * 0.6);
-        ctx.strokeStyle = 'rgba(255,255,255,' + ((k - 0.2) * 0.55) + ')'; ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.moveTo(p[0] - 6, p[1]); ctx.quadraticCurveTo(p[0], p[1] - 2.5, p[0] + 6, p[1]); ctx.stroke();
+        ctx.strokeStyle = 'rgba(235,250,255,' + ((k - 0.25) * 0.5) + ')'; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.moveTo(p[0] - 5.5, p[1]); ctx.quadraticCurveTo(p[0], p[1] - 2.2, p[0] + 5.5, p[1]); ctx.stroke();
       }
     }
     // объекты
     const items = [];
     const d = WMap.data;
     d.objs.forEach((o) => { if (o.x >= minx && o.x <= maxx && o.y >= miny && o.y <= maxy) items.push({ dp: o.x + o.y, o: o }); });
-    d.cities.forEach((ci) => items.push({ dp: ci.x + ci.y + 0.5, city: ci }));
+    d.cities.forEach((ci) => { if (ci.x >= minx - 3 && ci.x <= maxx + 3 && ci.y >= miny - 3 && ci.y <= maxy + 3) items.push({ dp: ci.x + ci.y + 0.5, city: ci }); });
     items.sort((a, b) => a.dp - b.dp);
     // выделенная клетка
     if (WMap.sel) {
@@ -232,8 +298,8 @@
       ctx.beginPath(); ctx.moveTo(p[0], p[1] - 3 * TH / 2); ctx.lineTo(p[0] + 3 * TW / 2, p[1]); ctx.lineTo(p[0], p[1] + 3 * TH / 2); ctx.lineTo(p[0] - 3 * TW / 2, p[1]); ctx.closePath(); ctx.fill();
     }
     for (const it of items) {
-      if (it.o) drawObj(ctx, it.o, t, now);
-      else drawCity(ctx, it.city, t, now, st);
+      if (it.o) drawObj(ctx, it.o, t, now, perf);
+      else drawCity(ctx, it.city, t, now, st, perf);
     }
     // марши
     d.marches.forEach((m) => drawMarch(ctx, m, t, now));
@@ -249,7 +315,7 @@
       ctx.strokeStyle = 'rgba(255,255,255,' + (1 - k) + ')'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(p[0], p[1], 20 + k * 40, 10 + k * 20, 0, 0, 7); ctx.stroke();
     });
-    drawCloudShadows(ctx, t, W, H);
+    if (perf.showCloudShadows) drawCloudShadows(ctx, t, W, H);
     ctx.restore();
     drawMini(st);
   };
@@ -262,55 +328,57 @@
     ctx.fillStyle = fg || '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(text, x, y + 0.5);
   }
-  function drawObj(ctx, o, t, now) {
+  function drawObj(ctx, o, t, now, perf) {
     const p = iso(o.x, o.y);
     const z = WMap.cam.z;
-    const live = z > 0.42 && A.mapAnim;
+    const minAnim = perf ? perf.animMinZoom : 0.42;
+    const live = z >= minAnim && A.mapAnim;
     const seed = (o.x * 7 + o.y * 13) % 97;
+    const low = Boolean(perf && perf.mobile);
     if (o.k === 'barb') {
       const spr = A.barbSprite(o.lvl);
-      A.drawSprite(ctx, spr, p[0], p[1], 0.78);
-      if (live) A.mapAnim(ctx, spr, p[0], p[1], 0.78, t, seed, { tier: o.lvl >= 26 ? 2 : o.lvl >= 11 ? 1 : 0, people: z > 0.55 });
+      A.drawSprite(ctx, spr, p[0], p[1], 0.80);
+      if (live) A.mapAnim(ctx, spr, p[0], p[1], 0.80, t, seed, { tier: o.lvl >= 26 ? 2 : o.lvl >= 11 ? 1 : 0, people: z > 0.56 && (!perf || perf.showAmbientActors), lowGfx: low });
       if (z > 0.38) {
         ctx.fillStyle = '#7a1f1f'; ctx.strokeStyle = '#f2d27a'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(p[0] - 18, p[1] - 22, 10, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.lvl, p[0] - 18, p[1] - 21.5);
-        if (o.n < o.max) { ctx.fillStyle = '#300'; ctx.fillRect(p[0] - 14, p[1] + 8, 28, 4); ctx.fillStyle = '#e53935'; ctx.fillRect(p[0] - 14, p[1] + 8, 28 * o.n / o.max, 4); }
+        ctx.beginPath(); ctx.arc(p[0] - 20, p[1] - 24, 10, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.lvl, p[0] - 20, p[1] - 23.5);
+        if (o.n < o.max) { ctx.fillStyle = '#300'; ctx.fillRect(p[0] - 14, p[1] + 10, 28, 4); ctx.fillStyle = '#e53935'; ctx.fillRect(p[0] - 14, p[1] + 10, 28 * o.n / o.max, 4); }
       }
     } else if (o.k === 'fort') {
       const fs = A.fortSprite(o.lvl);
-      A.drawSprite(ctx, fs, p[0], p[1], 0.85);
-      if (live) A.mapAnim(ctx, fs, p[0], p[1], 0.85, t, seed, { tier: o.lvl >= 5 ? 2 : o.lvl >= 3 ? 1 : 0, people: z > 0.5 });
+      A.drawSprite(ctx, fs, p[0], p[1], 0.88);
+      if (live) A.mapAnim(ctx, fs, p[0], p[1], 0.88, t, seed, { tier: o.lvl >= 5 ? 2 : o.lvl >= 3 ? 1 : 0, people: z > 0.52 && (!perf || perf.showAmbientActors), lowGfx: low });
       if (z > 0.35) {
-        label(ctx, p[0], p[1] + 22, 'Крепость ' + o.lvl, 'rgba(90,20,20,0.85)', '#ffe0b0', 10);
-        if (o.n < o.max) { ctx.fillStyle = '#300'; ctx.fillRect(p[0] - 20, p[1] + 34, 40, 4); ctx.fillStyle = '#e53935'; ctx.fillRect(p[0] - 20, p[1] + 34, 40 * o.n / o.max, 4); }
+        label(ctx, p[0], p[1] + 28, 'Крепость ' + o.lvl, 'rgba(90,20,20,0.85)', '#ffe0b0', 10);
+        if (o.n < o.max) { ctx.fillStyle = '#300'; ctx.fillRect(p[0] - 20, p[1] + 40, 40, 4); ctx.fillStyle = '#e53935'; ctx.fillRect(p[0] - 20, p[1] + 40, 40 * o.n / o.max, 4); }
       }
     } else if (o.k === 'node') {
       const spr = A.nodeSprite(o.res, o.lvl);
-      A.drawSprite(ctx, spr, p[0], p[1], 0.72);
-      if (live) A.mapAnim(ctx, spr, p[0], p[1], 0.72, t, seed, null);
+      A.drawSprite(ctx, spr, p[0], p[1], 0.76);
+      if (live) A.mapAnim(ctx, spr, p[0], p[1], 0.76, t, seed, { lowGfx: low });
       if (z > 0.38) {
         ctx.fillStyle = '#2c3e50'; ctx.strokeStyle = '#cfd8dc'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(p[0] - 18, p[1] - 18, 9, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.lvl, p[0] - 18, p[1] - 17.5);
+        ctx.beginPath(); ctx.arc(p[0] - 20, p[1] - 20, 9, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.lvl, p[0] - 20, p[1] - 19.5);
         if (o.occ) {
           ctx.fillStyle = o.mine ? '#43a047' : '#e53935';
-          ctx.fillRect(p[0] + 10, p[1] - 30, 2, 18);
-          ctx.beginPath(); ctx.moveTo(p[0] + 12, p[1] - 30); ctx.lineTo(p[0] + 24, p[1] - 26); ctx.lineTo(p[0] + 12, p[1] - 22); ctx.fill();
+          ctx.fillRect(p[0] + 12, p[1] - 32, 2, 18);
+          ctx.beginPath(); ctx.moveTo(p[0] + 14, p[1] - 32); ctx.lineTo(p[0] + 26, p[1] - 28); ctx.lineTo(p[0] + 14, p[1] - 24); ctx.fill();
         }
       }
     }
   }
-  function drawCity(ctx, ci, t, now, st) {
+  function drawCity(ctx, ci, t, now, st, perf) {
     const p = iso(ci.x, ci.y);
     const col = D.CIVS[ci.civ] ? D.CIVS[ci.civ].color : '#888';
     const spr = A.citySprite(ci.ch, col);
-    const sc = 0.55 + Math.min(ci.ch, 25) * 0.012;
+    const sc = 0.62 + Math.min(ci.ch, 25) * 0.012;
     // территория-подсветка
     ctx.fillStyle = ci.me ? 'rgba(80,200,90,0.18)' : ci.ally ? 'rgba(70,140,230,0.18)' : 'rgba(220,70,60,0.12)';
     ctx.beginPath(); ctx.moveTo(p[0], p[1] - 2.2 * TH); ctx.lineTo(p[0] + 2.2 * TW, p[1]); ctx.lineTo(p[0], p[1] + 2.2 * TH); ctx.lineTo(p[0] - 2.2 * TW, p[1]); ctx.closePath(); ctx.fill();
     A.drawSprite(ctx, spr, p[0], p[1], sc);
-    if (WMap.cam.z > 0.42 && A.mapAnim) A.mapAnim(ctx, spr, p[0], p[1], sc, t, (ci.x + ci.y) % 13, { flagCol: col, people: false });
+    if (WMap.cam.z >= (perf ? perf.animMinZoom : 0.42) && A.mapAnim) A.mapAnim(ctx, spr, p[0], p[1], sc, t, (ci.x + ci.y) % 13, { flagCol: col, people: false, lowGfx: Boolean(perf && perf.mobile) });
     if (ci.shield) {
       ctx.strokeStyle = 'rgba(120,200,255,' + (0.5 + Math.sin(t * 2) * 0.2) + ')'; ctx.lineWidth = 3;
       ctx.fillStyle = 'rgba(120,200,255,0.12)';
@@ -325,15 +393,15 @@
       }
     }
     const name = (ci.tag ? '[' + ci.tag + '] ' : '') + ci.name;
-    label(ctx, p[0], p[1] + 34, name, ci.me ? 'rgba(30,110,40,0.85)' : ci.ally ? 'rgba(30,70,140,0.85)' : 'rgba(110,30,25,0.85)', '#fff', 12);
+    label(ctx, p[0], p[1] + 38, name, ci.me ? 'rgba(30,110,40,0.85)' : ci.ally ? 'rgba(30,70,140,0.85)' : 'rgba(110,30,25,0.85)', '#fff', 12);
     // игрок в сети — зелёная точка у имени
     if (ci.on && !ci.me) {
       ctx.font = 'bold 12px sans-serif';
       const lx = p[0] - ctx.measureText(name).width / 2 - 13, a = 0.75 + Math.sin(t * 3) * 0.25;
-      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(lx, p[1] + 34.5, 6.5, 0, 7); ctx.fill();
-      ctx.fillStyle = 'rgba(76,211,90,' + a + ')'; ctx.beginPath(); ctx.arc(lx, p[1] + 34.5, 4.5, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(lx, p[1] + 38.5, 6.5, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(76,211,90,' + a + ')'; ctx.beginPath(); ctx.arc(lx, p[1] + 38.5, 4.5, 0, 7); ctx.fill();
     }
-    if (WMap.cam.z > 0.5) label(ctx, p[0], p[1] + 52, 'Ратуша ' + ci.ch + ' · ' + E.fmt(ci.power), 'rgba(0,0,0,0.5)', '#ffe9a8', 10);
+    if (WMap.cam.z > 0.5) label(ctx, p[0], p[1] + 56, 'Ратуша ' + ci.ch + ' · ' + E.fmt(ci.power), 'rgba(0,0,0,0.5)', '#ffe9a8', 10);
   }
   const marchLooks = new Map();
   function troopLook(m, i, type) {
@@ -542,7 +610,7 @@
   }
   WMap.canPlace = canPlace;
   WMap.flash = function (x, y, t) { WMap.effects.push({ x: x, y: y, t0: t }); };
-  WMap.TERRAIN_NAMES = ['Равнина', 'Лес', 'Горы', 'Вода', 'Степь', 'Снежная равнина'];
+  WMap.TERRAIN_NAMES = ['Равнина', 'Лес', 'Горы', 'Вода', 'Пустыня', 'Снежная равнина'];
 
   window.WMap = WMap;
 })();
