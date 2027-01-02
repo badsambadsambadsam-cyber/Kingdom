@@ -9,7 +9,7 @@
  *
  * onlineOnly — true: скрыть одиночную игру и сразу показывать вход на сервер (для приложения из каталога).
  */
-window.KG_CONFIG = {
+window.KG_CONFIG = window.KG_CONFIG || {
   server: '',
   onlineOnly: true
 };
