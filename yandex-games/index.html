@@ -280,25 +280,19 @@
         'js/client/main.js'
       ];
 
-      function resolveAssetUrl(relOrAbs, cacheBust) {
-        const clean = relOrAbs.charAt(0) === '/' ? relOrAbs : ('/' + relOrAbs);
-        const hashed = /^\/assets\/.+\.[a-f0-9]{8,}\.(js|css)$/i.test(clean);
-        return GAME_HOST + clean + (cacheBust && !hashed ? '?r=' + cacheBust : '');
-      }
-
-      function loadStylesheet(relOrAbs, cacheBust) {
+      function loadStylesheet(cacheBust) {
         if (styleLoaded) return Promise.resolve();
         return new Promise(function (resolve, reject) {
           const c = COPY[lang] || COPY.en;
           const link = document.createElement('link');
           link.rel = 'stylesheet';
-          link.href = resolveAssetUrl(relOrAbs || '/css/style.css', cacheBust);
+          link.href = GAME_HOST + '/css/style.css' + (cacheBust ? '?r=' + cacheBust : '');
           let done = false;
           const timer = setTimeout(function () {
             if (done) return;
             done = true;
             link.remove();
-            reject(new Error(c.errTimeout + ' (' + (relOrAbs || 'css/style.css') + ')'));
+            reject(new Error(c.errTimeout + ' (css/style.css)'));
           }, 12000);
           link.onload = function () {
             if (done) return;
@@ -312,43 +306,31 @@
             done = true;
             clearTimeout(timer);
             link.remove();
-            reject(new Error(c.errNet + ' (' + (relOrAbs || 'css/style.css') + ')'));
+            reject(new Error(c.errNet + ' (css/style.css)'));
           };
           document.head.appendChild(link);
         });
       }
 
-      function preloadScript(relOrAbs, cacheBust) {
-        try {
-          const url = resolveAssetUrl(relOrAbs, cacheBust);
-          if (document.querySelector('link[rel="preload"][href="' + url + '"]')) return;
-          const p = document.createElement('link');
-          p.rel = 'preload';
-          p.as = 'script';
-          p.href = url;
-          document.head.appendChild(p);
-        } catch (e) { /* */ }
-      }
-
-      function loadScript(relOrAbs, cacheBust) {
-        if (loadedScripts[relOrAbs]) return Promise.resolve();
+      function loadScript(relPath, cacheBust) {
+        if (loadedScripts[relPath]) return Promise.resolve();
         return new Promise(function (resolve, reject) {
           const c = COPY[lang] || COPY.en;
           const s = document.createElement('script');
-          s.src = resolveAssetUrl(relOrAbs, cacheBust);
+          s.src = GAME_HOST + '/' + relPath + (cacheBust ? '?r=' + cacheBust : '');
           s.async = false;
           let done = false;
           const timer = setTimeout(function () {
             if (done) return;
             done = true;
             s.remove();
-            reject(new Error(c.errTimeout + ' (' + relOrAbs + ')'));
+            reject(new Error(c.errTimeout + ' (' + relPath + ')'));
           }, 15000);
           s.onload = function () {
             if (done) return;
             done = true;
             clearTimeout(timer);
-            loadedScripts[relOrAbs] = true;
+            loadedScripts[relPath] = true;
             resolve();
           };
           s.onerror = function () {
@@ -356,31 +338,10 @@
             done = true;
             clearTimeout(timer);
             s.remove();
-            reject(new Error(c.errNet + ' (' + relOrAbs + ')'));
+            reject(new Error(c.errNet + ' (' + relPath + ')'));
           };
           document.body.appendChild(s);
         });
-      }
-
-      async function fetchBundleManifest() {
-        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 6000) : null;
-        try {
-          const res = await fetch(GAME_HOST + '/assets/manifest.json', {
-            cache: 'no-cache',
-            signal: ctrl ? ctrl.signal : undefined
-          });
-          if (timer) clearTimeout(timer);
-          if (!res.ok) return null;
-          const data = await res.json();
-          if (data && typeof data.css === 'string' && Array.isArray(data.scripts) && data.scripts.length > 0) {
-            return data;
-          }
-          return null;
-        } catch (e) {
-          if (timer) clearTimeout(timer);
-          return null;
-        }
       }
 
       async function bootGame(cacheBust) {
@@ -389,19 +350,13 @@
         setProgress(10, c.sdk);
         await window.KG_YANDEX_READY;
         const c2 = COPY[lang] || COPY.en;
-        setProgress(16, c2.assets);
+        setProgress(18, c2.assets);
         try {
-          const manifest = await fetchBundleManifest();
-          const cssTarget = manifest ? manifest.css : 'css/style.css';
-          const scriptList = manifest ? manifest.scripts : SCRIPTS;
-          if (manifest) {
-            for (let k = 0; k < scriptList.length; k++) preloadScript(scriptList[k], cacheBust);
-          }
-          await loadStylesheet(cssTarget, cacheBust);
+          await loadStylesheet(cacheBust);
           setProgress(24, c2.assets);
-          for (let i = 0; i < scriptList.length; i++) {
-            await loadScript(scriptList[i], cacheBust);
-            setProgress(24 + ((i + 1) / scriptList.length) * 72, c2.assets);
+          for (let i = 0; i < SCRIPTS.length; i++) {
+            await loadScript(SCRIPTS[i], cacheBust);
+            setProgress(24 + ((i + 1) / SCRIPTS.length) * 72, c2.assets);
           }
           setProgress(100, c2.assets);
         } catch (err) {

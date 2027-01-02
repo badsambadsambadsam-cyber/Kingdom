@@ -111,7 +111,6 @@
       (uu ? '<br>Уникальные войска: <b>' + UI.esc(uu.name) + '</b> (IV–V тир)' : '<br><small class="muted">Без уникальных войск</small>') + '</div></div>';
   }
   function renderLogin() {
-    hideBootSplash();
     const el = $('#login');
     const save = window.Net.LocalNet.hasSave();
     if (CFG.onlineOnly) L.tab = 'online';
@@ -239,8 +238,7 @@
       }
     } catch (e) { /* */ }
   }
-  function hideBootSplash() {
-    if (typeof window.__kgDone === 'function') window.__kgDone();
+  function hideYandexBoot() {
     const boot = $('#ya-boot');
     if (boot) boot.remove();
   }
@@ -256,14 +254,14 @@
     return id;
   }
   function renderYandexLoading(stepKey) {
-    hideBootSplash();
+    hideYandexBoot();
     const el = $('#login');
     el.innerHTML = '<div class="lbox"><div class="logo"><h1>' + UI.esc(T('title')) + '</h1><p>' + UI.esc(T('subtitle')) + '</p></div>' +
       '<div class="ya-status"><div class="ya-spin" aria-hidden="true"></div><h3>' + UI.esc(T('loadingTitle')) + '</h3><p class="muted">' + UI.esc(T(stepKey || 'loadingYandexPlayer')) + '</p></div></div>';
     el.classList.add('show');
   }
   function startYandexOfflineFallback() {
-    hideBootSplash();
+    hideYandexBoot();
     if (G.net) { try { G.net.close(); } catch (e) { /* */ } }
     const save = window.Net.LocalNet.hasSave();
     const rawName = G.yaPlayer && typeof G.yaPlayer.getName === 'function' ? G.yaPlayer.getName() : '';
@@ -275,7 +273,7 @@
     setTimeout(() => { UI.toast(T('offlineStarted'), 'info'); }, 450);
   }
   function renderHostError(host, reason) {
-    hideBootSplash();
+    hideYandexBoot();
     notifyYandexReady();
     const el = $('#login');
     const cleanHost = host || defaultServer() || 'kingdomgame.ru';
@@ -434,8 +432,7 @@
     });
     G.onlineN = net.online || (net.mode === 'online' ? 1 : 0);
     net.on('online', (n) => { G.onlineN = n; if (G.st) UI.renderHUD(); });
-    ensureChrome();
-    hideBootSplash();
+    hideYandexBoot();
     $('#login').classList.remove('show');
     $('#hud').classList.remove('hidden');
     resize();
@@ -712,9 +709,7 @@
   UI.actions.zoomOut = () => { cam().z /= 1.25; clampCam(); };
 
   /* ============================== СТАРТ ============================== */
-  let chromeReady = false;
   function renderChrome() {
-    chromeReady = true;
     buildNav();
     $('#maptools').innerHTML = '<button class="btn small" data-a="mapHome" title="' + UI.esc(T('map_home_title')) + '">' + UI.esc(T('map_home')) + '</button>' +
       '<span class="mt-go">X <input id="gotoX" type="number" min="0"> Y <input id="gotoY" type="number" min="0"><button class="btn small" data-a="mapGo">➤</button></span>' +
@@ -734,67 +729,27 @@
     if (qt) { qt.title = T('queues_toggle'); qt.setAttribute('aria-label', T('queues_toggle')); }
     renderConnBar(T('connLost'));
   }
-  function ensureChrome() {
-    if (!chromeReady) renderChrome();
-  }
+  renderChrome();
   resize();
-  // если страница открыта с нашего сервера — сразу показываем вход и регистрацию без лишнего ожидания
-  async function detectServer(forceCheck) {
+  // если страница открыта с нашего сервера — сразу показываем вход и регистрацию
+  async function detectServer() {
     const srv = defaultServer();
     if (!srv || !(isWeb || CFG.server)) return null;
-    const base = CFG.server ? httpBase(wsUrl(CFG.server)) : '';
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
     try {
-      const r = await fetch(base + '/api/status' + (forceCheck ? '?check=1' : ''), {
-        cache: 'no-store',
-        signal: ctrl ? ctrl.signal : undefined
-      });
-      if (timer) clearTimeout(timer);
+      const base = CFG.server ? httpBase(wsUrl(CFG.server)) : '';
+      const r = await fetch(base + '/api/status', { cache: 'no-store' });
       if (!r.ok) return null;
       const j = await r.json();
       return j && j.server ? Object.assign(j, { host: CFG.server || location.host }) : null;
-    } catch (e) {
-      if (timer) clearTimeout(timer);
-      return null;
-    }
+    } catch (e) { return null; }
   }
   if (G.isYandex) {
     startYandexFlow();
   } else {
-    const hasSavedToken = !!(lsGet('kg_token') && (isWeb || CFG.server));
-    if (hasSavedToken) {
-      if (typeof window.__kgStep === 'function') window.__kgStep(5);
-      const statusP = detectServer();
-      tryAutoLogin().then((ok) => {
-        if (ok) return;
-        statusP.then((srv) => {
-          L.server = srv;
-          L.tab = srv || CFG.onlineOnly ? 'online' : 'offline';
-          renderLogin();
-        });
-      });
-    } else if (isWeb || CFG.server) {
-      // Мгновенно показываем экран входа, а статус сервера уточняем в фоне
-      L.server = { host: CFG.server || location.host, server: true, register: true };
-      L.tab = 'online';
-      renderLogin();
-      detectServer().then((srv) => {
-        if (G.st) return;
-        if (srv) {
-          const prevReg = L.server && L.server.register;
-          L.server = srv;
-          const active = document.activeElement;
-          const editing = active && (active.id === 'lUser' || active.id === 'lPass' || active.id === 'lPass2');
-          if (srv.register !== prevReg && !editing) renderLogin();
-        }
-      });
-    } else {
-      detectServer().then((srv) => {
-        L.server = srv;
-        L.tab = srv || CFG.onlineOnly ? 'online' : 'offline';
-        renderLogin();
-      });
-    }
+    detectServer().then((srv) => {
+      L.server = srv;
+      L.tab = srv || CFG.onlineOnly ? 'online' : 'offline';
+      tryAutoLogin().then((ok) => { if (!ok) renderLogin(); });
+    });
   }
 })();

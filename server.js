@@ -36,7 +36,6 @@ const createAdmin = require('./admin.js');
 const Engine = require('./public/js/shared/engine.js');
 const YandexAuth = require('./public/js/shared/yandex-auth.js');
 const { MySqlStore, getMySqlConfig, formatProbeError } = require('./db-mysql.js');
-const { buildAssetBundle } = require('./lib/assets.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const BOTS = process.env.BOTS !== undefined ? Number(process.env.BOTS) : 16;
@@ -44,7 +43,6 @@ const SAVE_DIR = path.join(__dirname, 'save');
 const DB_FILE = process.env.DB || path.join(SAVE_DIR, 'kingdoms.db');
 const LEGACY_JSON = path.join(SAVE_DIR, 'world.json');
 const PUBLIC = path.join(__dirname, 'public');
-const assets = buildAssetBundle(PUBLIC);
 const SESSION_TTL = 30 * 86400000;
 const SAVE_EVERY = 10000;
 const TRUST_PROXY = process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true';
@@ -610,23 +608,17 @@ function handleHttp(req, res) {
     });
     return;
   }
-  if (url === '/' || url === '/index.html') {
-    assets.sendEntry(req, res, assets.indexEntry);
-    return;
-  }
-  if (assets.routes.has(url)) {
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD', 'Access-Control-Allow-Headers': 'Content-Type' });
-      res.end();
-      return;
-    }
-    assets.sendEntry(req, res, assets.routes.get(url));
-    return;
-  }
-  const file = path.normalize(path.join(PUBLIC, url));
+  let file = path.normalize(path.join(PUBLIC, url === '/' ? 'index.html' : url));
   if (!file.startsWith(PUBLIC + path.sep) && file !== PUBLIC) { res.writeHead(403); res.end('403'); return; }
-  const ext = path.extname(file).toLowerCase();
-  assets.serveStaticFile(req, res, file, MIME[ext] || 'application/octet-stream');
+  fs.readFile(file, (err, buf) => {
+    if (err) { res.writeHead(404); res.end('Not found'); return; }
+    const ext = path.extname(file).toLowerCase();
+    res.writeHead(200, {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' ? 'no-cache' : 'public, max-age=3600'
+    });
+    res.end(buf);
+  });
 }
 
 // HTTPS/WSS напрямую, если заданы сертификаты (иначе — HTTP; для wss поставьте nginx, см. DEPLOY.md)
@@ -638,8 +630,6 @@ if (process.env.TLS_CERT && process.env.TLS_KEY) {
   } catch (e) { console.error('[tls] не удалось прочитать сертификаты: ' + e.message + ' — запускаю без HTTPS'); }
 }
 if (!server) server = http.createServer(handleHttp);
-server.keepAliveTimeout = 65000;
-server.headersTimeout = 66000;
 
 server.on('upgrade', (req, socket) => {
   if ((req.url || '').split('?')[0] !== '/ws' || String(req.headers.upgrade).toLowerCase() !== 'websocket') { socket.destroy(); return; }
