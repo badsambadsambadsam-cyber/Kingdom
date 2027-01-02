@@ -1307,10 +1307,17 @@
   A.buildingSprite = buildingSprite;
   A.cropSprite = cropSprite;
   A.drawBuildingAnim = drawAnimated;
+  A.invalidateBuildingIcon = function (type) {
+    const pref = 'bld' + (type || '');
+    for (const k of Array.from(T.iconCache.keys())) if (k.indexOf(pref) === 0) T.iconCache.delete(k);
+  };
   A.buildingIcon = function (type, civColor) {
     return T.makeIcon('bld' + type + civColor, 96, function (ctx, s) {
-      const spr = buildingSprite(type, 5, civColor);
       ctx.fillStyle = '#3b2f22'; T.roundRect(ctx, 0, 0, s, s, 10); ctx.fill();
+      if (type === 'storehouse' && window.StorehouseArt && window.StorehouseArt.drawSpriteIcon && window.StorehouseArt.hasIllustratedSprite && window.StorehouseArt.hasIllustratedSprite()) {
+        if (window.StorehouseArt.drawSpriteIcon(ctx, s)) return;
+      }
+      const spr = buildingSprite(type, 5, civColor);
       const sc = type === 'cityhall' ? 0.44 : type === 'castle' ? 0.56 : type === 'monument' ? 0.68 : type === 'storehouse' ? 0.65 : type === 'shop' ? 0.68 : type === 'courier' ? 0.66 : type === 'buildershut' ? 0.68 : type === 'farm' ? 0.43 : type === 'goldmine' ? 0.65 : type === 'siegeworkshop' ? 0.64 : type === 'archeryrange' ? 0.65 : type === 'lyceum' ? 0.66 : type === 'tradingpost' ? 0.64 : type === 'stable' ? 0.56 : type === 'quarry' ? 0.56 : type === 'alliancecenter' ? 0.45 : type === 'academy' ? 0.54 : type === 'hospital' ? 0.54 : type === 'scoutcamp' ? 0.49 : type === 'barracks' ? 0.44 : type === 'watchtower' ? 0.49 : type === 'tavern' ? 0.45 : type === 'lumbermill' ? 0.56 : 0.62;
       const oxShift = type === 'alliancecenter' ? -4.5 : type === 'quarry' ? -1.5 : type === 'stable' ? 1.0 : type === 'goldmine' ? 1.0 : type === 'farm' ? 0 : 0;
       const oy = type === 'cityhall' ? s * 0.80 : type === 'castle' ? s * 0.80 : type === 'monument' ? s * 0.80 : type === 'storehouse' ? s * 0.77 : type === 'shop' ? s * 0.78 : type === 'courier' ? s * 0.78 : type === 'buildershut' ? s * 0.77 : type === 'farm' ? s * 0.73 : type === 'goldmine' ? s * 0.78 : type === 'siegeworkshop' ? s * 0.77 : type === 'archeryrange' ? s * 0.77 : type === 'lyceum' ? s * 0.76 : type === 'tradingpost' ? s * 0.77 : type === 'stable' ? s * 0.79 : type === 'quarry' ? s * 0.77 : type === 'alliancecenter' ? s * 0.82 : type === 'academy' ? s * 0.81 : type === 'hospital' ? s * 0.80 : type === 'scoutcamp' ? s * 0.78 : type === 'barracks' ? s * 0.78 : type === 'watchtower' ? s * 0.87 : type === 'tavern' ? s * 0.77 : type === 'lumbermill' ? s * 0.74 : s * 0.78;

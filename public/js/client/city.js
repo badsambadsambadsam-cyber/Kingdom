@@ -23,7 +23,7 @@
     goldmine: [[18.8, 29.4], [23.6, 29.4], [18.8, 34.8], [23.6, 34.8]]
   };
   const SIZE = { cityhall: 3.2, castle: 2.8, monument: 1.4, courier: 1.3, shop: 1.4, buildershut: 1.2, watchtower: 1.2, blacksmith: 1.6, scoutcamp: 1.8 };
-  const HEIGHT = { cityhall: 158, castle: 112, watchtower: 136, academy: 134, monument: 92, alliancecenter: 130, lumbermill: 68, quarry: 92, stable: 92, tavern: 86, barracks: 92, scoutcamp: 88, hospital: 94, siegeworkshop: 90, archeryrange: 86, lyceum: 90, goldmine: 92, tradingpost: 88, storehouse: 88, shop: 86, courier: 84, buildershut: 76, farm: 94 };
+  const HEIGHT = { cityhall: 158, castle: 112, watchtower: 136, academy: 134, monument: 92, alliancecenter: 130, lumbermill: 68, quarry: 92, stable: 92, tavern: 86, barracks: 92, scoutcamp: 88, hospital: 94, siegeworkshop: 90, archeryrange: 86, lyceum: 90, goldmine: 92, tradingpost: 88, storehouse: 118, shop: 86, courier: 84, buildershut: 76, farm: 94 };
   function sizeOf(t) { return SIZE[t] || 2; }
   function slotPos(t, n) { const s = SLOTS[t]; if (!s) return null; return Array.isArray(s[0]) ? s[(n || 1) - 1] : s; }
 
@@ -417,8 +417,8 @@
     ctx.fillStyle = texTile('stone'); grect(ctx, 17.4, 17.4, 24.6, 24.6); ctx.fill();
     ctx.strokeStyle = '#8b8374'; ctx.lineWidth = 3.2; grect(ctx, 17.4, 17.4, 24.6, 24.6); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,245,220,0.30)'; ctx.lineWidth = 1.2; grect(ctx, 17.6, 17.6, 24.4, 24.4); ctx.stroke();
-    // 4. Круглая каменная выкладка (фундамент) под КАЖДЫМ построенным строением
-    FOUNDATIONS.forEach((f) => { if (hasBuilt(f.t, f.n)) drawCircularFoundation(ctx, f, cobble); });
+    // 4. Круглая каменная выкладка (фундамент) под КАЖДЫМ построенным строением (у Склада свой мощёный дворик с травяной кромкой)
+    FOUNDATIONS.forEach((f) => { if (f.t !== 'storehouse' && hasBuilt(f.t, f.n)) drawCircularFoundation(ctx, f, cobble); });
     // тень у подножия стен (изнутри и снаружи)
     const wallShadow = (x0, y0, x1, y1, al) => { ctx.fillStyle = 'rgba(24,38,16,' + (al || 0.22) + ')'; grect(ctx, x0, y0, x1, y1); ctx.fill(); };
     wallShadow(0, 0, 42, 1.15, 0.22); wallShadow(0, 0, 1.15, 42, 0.22);
@@ -947,6 +947,25 @@
       const q = b.key ? upg[b.key] : null;
       if (b.empty) { drawPlot(ctx, b, p, t, isHover(b)); continue; }
       if (b.l === 0) { drawFoundation(ctx, b, p); drawScaffold(ctx, b, p, t, env); continue; }
+      if (b.t === 'storehouse' && window.StorehouseArt && window.StorehouseArt.hasIllustratedSprite && window.StorehouseArt.hasIllustratedSprite()) {
+        const sc = 1.22;
+        const hov = isHover(b);
+        const shEnv = {
+          P: A.P,
+          spark: addSpark,
+          night: cycle.nightFactor || 0,
+          sunset: cycle.duskFactor || 0,
+          lamp: cycle.lampAlpha || 0
+        };
+        if (hov) { ctx.save(); ctx.filter = 'brightness(1.12)'; }
+        window.StorehouseArt.drawIllustratedSprite(ctx, p[0], p[1], sc, t, shEnv, {
+          lowGfx: !!(window.G && window.G.lowGfx),
+          tier: b.l >= 17 ? 2 : b.l >= 9 ? 1 : 0
+        });
+        if (hov) ctx.restore();
+        if (q) drawScaffold(ctx, b, p, t, env);
+        continue;
+      }
       const spr = A.buildingSprite(b.t, b.l, civColor);
       const sc = b.t === 'cityhall' ? 1.3 : 1.22;
       const hov = isHover(b);
@@ -1023,7 +1042,12 @@
           for (let i = 0; i < list.length; i++) {
             const b = list[i];
             if (!b.empty && b.l > 0 && vis(b.x, b.y)) {
-              window.DayNight.drawBuildingNightLights(ctx, b, t, cycle.lampAlpha, A.P);
+              if (b.t === 'storehouse' && window.StorehouseArt && window.StorehouseArt.drawIllustratedNightLights && window.StorehouseArt.hasIllustratedSprite && window.StorehouseArt.hasIllustratedSprite()) {
+                const sp = iso(b.x, b.y);
+                window.StorehouseArt.drawIllustratedNightLights(ctx, sp[0], sp[1], 1.22, t, cycle.lampAlpha, { lowGfx: !!(window.G && window.G.lowGfx) });
+              } else {
+                window.DayNight.drawBuildingNightLights(ctx, b, t, cycle.lampAlpha, A.P);
+              }
             }
           }
           window.DayNight.drawWallNightLights(ctx, WALL_TOWERS, wallHeightForTier(tier), t, cycle.lampAlpha, A.P, vis);
@@ -1366,7 +1390,8 @@
       const hov = isHover(b);
       const showName = hov || (labelsOn() && z >= 0.55);
       if (b.l > 0 && (z > 0.45 || hov)) {
-        const sz = sizeOf(b.t) * (b.t === 'cityhall' ? 0.62 : 0.55);
+        const isIllusSh = b.t === 'storehouse' && window.StorehouseArt && window.StorehouseArt.hasIllustratedSprite && window.StorehouseArt.hasIllustratedSprite();
+        const sz = sizeOf(b.t) * (b.t === 'cityhall' ? 0.62 : isIllusSh ? 1.02 : 0.55);
         const lp = City.toScreen(b.x + sz, b.y + sz, 0, W, H);
         if (showName) { const r = drawNameTag(ctx, lp[0], lp[1] + 4, D.BUILDINGS[b.t].name, b.l, hov, !!q); if (ups[b.key] && !q) drawUpArrow(ctx, r[2] + 9, lp[1] + 4, t); }
         else {

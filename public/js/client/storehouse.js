@@ -685,12 +685,546 @@
     }
   }
 
+  /* ==================== ИЛЛЮСТРИРОВАННЫЙ ОПТИМИЗИРОВАННЫЙ СПРАЙТ (WebP + 60 FPS анимация) ==================== */
+  // Метаданные плотной обрезки из 1024×1024 (crop: x=24, y=42, w=978, h=934; crate: x=720, y=362, w=96, h=120)
+  const SPRITE_CONFIG = {
+    mainFile: 'storehouse.webp',
+    crateFile: 'storehouse-crate.webp',
+    aspect: 497 / 520,
+    logicalWidth: 192,
+    anchorU: (512 - 24) / 978,
+    anchorV: (704 - 42) / 934,
+    pulley: { u: (762 - 24) / 978, v: (312 - 42) / 934, rU: 11 / 978 },
+    ropeTop: { u: (768 - 24) / 978, v: (324 - 42) / 934 },
+    winch: { u: (536 - 24) / 978, v: (466 - 42) / 934, rU: 20 / 978 },
+    crate: {
+      wU: 96 / 978,
+      hV: 120 / 934,
+      knotU: (768 - 720) / 96,
+      knotV: (368 - 362) / 120,
+      minV: (336 - 42) / 934,
+      maxV: (430 - 42) / 934
+    },
+    chimney: { u: (332 - 24) / 978, v: (270 - 42) / 934 },
+    torches: [
+      { u: (243 - 24) / 978, v: (718 - 42) / 934, phase: 0.4 },
+      { u: (355 - 24) / 978, v: (775 - 42) / 934, phase: 2.1 },
+      { u: (784 - 24) / 978, v: (717 - 42) / 934, phase: 4.3 }
+    ],
+    lanterns: [
+      { u: (157 - 24) / 978, v: (578 - 42) / 934, rU: 0.042, phase: 0.8, isDoorway: false },
+      { u: (660 - 24) / 978, v: (558 - 42) / 934, rU: 0.078, phase: 1.9, isDoorway: true },
+      { u: (670 - 24) / 978, v: (804 - 42) / 934, rU: 0.044, phase: 3.5, isDoorway: false }
+    ],
+    banners: [
+      { u: (110 - 24) / 978, v: (574 - 42) / 934, wU: 0.032, hV: 0.088, phase: 0.2 },
+      { u: (512 - 24) / 978, v: (796 - 42) / 934, wU: 0.032, hV: 0.070, phase: 1.7 },
+      { u: (867 - 24) / 978, v: (594 - 42) / 934, wU: 0.030, hV: 0.076, phase: 3.1 },
+      { u: (914 - 24) / 978, v: (570 - 42) / 934, wU: 0.030, hV: 0.076, phase: 3.8 }
+    ],
+    windows: [
+      { u: (292 - 24) / 978, v: (488 - 42) / 934, rU: 0.022 },
+      { u: (394 - 24) / 978, v: (506 - 42) / 934, rU: 0.020 },
+      { u: (446 - 24) / 978, v: (484 - 42) / 934, rU: 0.020 },
+      { u: (424 - 24) / 978, v: (412 - 42) / 934, rU: 0.022 },
+      { u: (544 - 24) / 978, v: (284 - 42) / 934, rU: 0.022 },
+      { u: (614 - 24) / 978, v: (294 - 42) / 934, rU: 0.022 },
+      { u: (680 - 24) / 978, v: (380 - 42) / 934, rU: 0.020 },
+      { u: (552 - 24) / 978, v: (198 - 42) / 934, rU: 0.018 },
+      { u: (680 - 24) / 978, v: (198 - 42) / 934, rU: 0.018 }
+    ],
+    doorSpill: { u: (655 - 24) / 978, v: (615 - 42) / 934, rxU: 0.068, ryV: 0.056 }
+  };
+
+  // Определяем базовый URL ассетов из currentScript (корректно работает и на localhost, и на домене, и в iframe Яндекс Игр)
+  const SCRIPT_SRC = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) ? document.currentScript.src : '';
+
+  function resolveAssetUrl(fileName) {
+    if (SCRIPT_SRC) {
+      try {
+        return new URL('../../assets/buildings/' + fileName, SCRIPT_SRC).href;
+      } catch (e) { /* fallback below */ }
+    }
+    return 'assets/buildings/' + fileName;
+  }
+
+  const spriteAssets = {
+    started: false,
+    main: null,
+    crate: null,
+    mainReady: false,
+    crateReady: false,
+    failed: false
+  };
+
+  function ensureSpriteLoaded() {
+    if (spriteAssets.started || typeof Image === 'undefined') return spriteAssets;
+    spriteAssets.started = true;
+
+    const loadOne = (fileName, onOk, onErr) => {
+      const img = new Image();
+      img.decoding = 'async';
+      try {
+        const url = resolveAssetUrl(fileName);
+        if (typeof location !== 'undefined' && url.indexOf(location.origin) !== 0 && url.indexOf('http') === 0) {
+          img.crossOrigin = 'anonymous';
+        }
+        img.onload = function () {
+          if (img.naturalWidth > 0) onOk(img);
+          else onErr();
+        };
+        img.onerror = onErr;
+        img.src = url;
+      } catch (e) {
+        onErr();
+      }
+      return img;
+    };
+
+    spriteAssets.main = loadOne(SPRITE_CONFIG.mainFile, function () {
+      spriteAssets.mainReady = true;
+      if (typeof window !== 'undefined' && window.Art && window.Art.invalidateBuildingIcon) {
+        window.Art.invalidateBuildingIcon('storehouse');
+      }
+    }, function () {
+      spriteAssets.failed = true;
+    });
+
+    spriteAssets.crate = loadOne(SPRITE_CONFIG.crateFile, function () {
+      spriteAssets.crateReady = true;
+    }, function () {
+      /* ящик опционален — при ошибке просто не рисуем отдельный слой */
+    });
+
+    return spriteAssets;
+  }
+
+  function hasIllustratedSprite() {
+    if (!spriteAssets.started && typeof Image !== 'undefined') ensureSpriteLoaded();
+    return spriteAssets.mainReady && !spriteAssets.failed;
+  }
+
+  // Чистая функция расчёта всех анимационных параметров (100% тестируемая в node:test без DOM)
+  function computeSpriteAnim(t, env, opts) {
+    const time = Number.isFinite(t) ? t : 0;
+    const lowGfx = !!(opts && opts.lowGfx);
+    const e = env || {};
+    const night = Math.max(0, Math.min(1, Number(e.night) || 0));
+    const sunset = Math.max(0, Math.min(1, Number(e.sunset) || 0));
+    const lamp = Math.max(0, Math.min(1, e.lamp != null ? Number(e.lamp) : Math.max(night, sunset * 0.65)));
+
+    // 1. Плавный цикл лебёдки (подъём/опускание ящика с паузами вверху и внизу)
+    const phase = time * 0.68;
+    const rawLift = 0.5 - 0.5 * Math.cos(phase);
+    const lift = rawLift * rawLift * (3 - 2 * rawLift); // smoothstep для плавных остановок
+    const vel = Math.sin(phase);
+    const crateKnotV = SPRITE_CONFIG.crate.minV + (SPRITE_CONFIG.crate.maxV - SPRITE_CONFIG.crate.minV) * (1 - lift);
+    const swayRad = Math.sin(time * 1.55) * 0.048 + vel * 0.022;
+    const crateKnotU = SPRITE_CONFIG.ropeTop.u + Math.sin(swayRad) * 0.018;
+
+    // 2. Живой поднимающийся дым из трубы (3 клуба на слабых устройствах, 5 — в обычном режиме)
+    const smokeCount = lowGfx ? 3 : 5;
+    const smoke = [];
+    for (let i = 0; i < smokeCount; i++) {
+      const p = ((time * 0.24) + i / smokeCount) % 1;
+      const easeOut = 1 - Math.pow(1 - p, 1.6);
+      smoke.push({
+        u: SPRITE_CONFIG.chimney.u + easeOut * 0.088 + Math.sin(time * 1.4 + i * 1.9) * 0.008 * p,
+        v: SPRITE_CONFIG.chimney.v - easeOut * 0.145,
+        rU: 0.011 + easeOut * 0.028,
+        alpha: Math.sin(p * Math.PI) * (0.46 - night * 0.14)
+      });
+    }
+
+    // 3. 3 мерцающих факела у ворот и столбов ограды
+    const torches = SPRITE_CONFIG.torches.map((tr) => {
+      const flk = 0.5 + 0.5 * Math.sin(time * 10.5 + tr.phase) * 0.65 + 0.35 * Math.sin(time * 17.3 + tr.phase * 1.7);
+      return {
+        u: tr.u,
+        v: tr.v,
+        flicker: Math.max(0, Math.min(1, flk)),
+        flameH: 0.016 + flk * 0.010,
+        swayU: Math.sin(time * 8.2 + tr.phase) * 0.003,
+        glowAlpha: (0.24 + lamp * 0.44) * (0.82 + flk * 0.30)
+      };
+    });
+
+    // 4. 3 мягко дышащих фонаря (особенно тёплых в сумерках и ночью)
+    const lanterns = SPRITE_CONFIG.lanterns.map((ln) => {
+      const pulse = 0.88 + 0.12 * Math.sin(time * 2.9 + ln.phase);
+      return {
+        u: ln.u,
+        v: ln.v,
+        rU: ln.rU * (0.94 + 0.08 * pulse + lamp * 0.25),
+        glowAlpha: (ln.isDoorway ? (0.28 + lamp * 0.46) : (0.18 + lamp * 0.44)) * pulse,
+        isDoorway: ln.isDoorway
+      };
+    });
+
+    // 5. Лёгкая рябь ветра по 4 знамёнам
+    const banners = SPRITE_CONFIG.banners.map((bn) => ({
+      u: bn.u,
+      v: bn.v,
+      wU: bn.wU,
+      hV: bn.hV,
+      wave: Math.sin(time * 2.6 + bn.phase),
+      shimmer: 0.5 + 0.5 * Math.sin(time * 2.6 + bn.phase)
+    }));
+
+    return {
+      hoist: {
+        lift: lift,
+        crateKnotU: crateKnotU,
+        crateKnotV: crateKnotV,
+        swayRad: swayRad,
+        pulleyAngle: phase * 2.2,
+        winchAngle: phase * 2.8
+      },
+      smoke: smoke,
+      torches: torches,
+      lanterns: lanterns,
+      banners: banners,
+      windowGlow: Math.max(0, Math.min(1, lamp * 0.88))
+    };
+  }
+
+  function drawIllustratedSprite(ctx, px, py, sc, t, env, opts) {
+    if (!hasIllustratedSprite()) return false;
+    const lowGfx = !!(opts && opts.lowGfx);
+    const W = SPRITE_CONFIG.logicalWidth * sc;
+    const H = W * SPRITE_CONFIG.aspect;
+    const x0 = px - W * SPRITE_CONFIG.anchorU;
+    const y0 = py - H * SPRITE_CONFIG.anchorV;
+    const anim = computeSpriteAnim(t, env, { lowGfx: lowGfx });
+
+    const sx = (u) => x0 + u * W;
+    const sy = (v) => y0 + v * H;
+
+    ctx.save();
+
+    // 1. Мягкая естественная тень под основанием здания (вписывает в траву города)
+    ctx.fillStyle = 'rgba(18, 28, 12, 0.20)';
+    ctx.beginPath();
+    ctx.ellipse(px + W * 0.01, py + H * 0.03, W * 0.45, H * 0.22, 0, 0, TAU);
+    ctx.fill();
+
+    // 2. Главный оптимизированный WebP-спрайт (1 GPU drawImage)
+    ctx.drawImage(spriteAssets.main, x0, y0, W, H);
+
+    // 3. Вращающиеся спицы лебёдки на крыше и шкива крана (синхронизированы с подъёмом ящика)
+    {
+      const wx = sx(SPRITE_CONFIG.winch.u), wy = sy(SPRITE_CONFIG.winch.v);
+      const wr = SPRITE_CONFIG.winch.rU * W;
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.strokeStyle = 'rgba(255, 224, 165, 0.42)';
+      ctx.lineWidth = Math.max(0.8, W * 0.0045);
+      for (let i = 0; i < 3; i++) {
+        const a = anim.hoist.winchAngle + i * (Math.PI / 3);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * wr * 0.65, Math.sin(a) * wr * 0.85);
+        ctx.lineTo(-Math.cos(a) * wr * 0.65, -Math.sin(a) * wr * 0.85);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      const plx = sx(SPRITE_CONFIG.pulley.u), ply = sy(SPRITE_CONFIG.pulley.v);
+      const pr = SPRITE_CONFIG.pulley.rU * W;
+      ctx.save();
+      ctx.translate(plx, ply);
+      ctx.strokeStyle = 'rgba(255, 220, 160, 0.48)';
+      ctx.lineWidth = Math.max(0.7, W * 0.004);
+      const a0 = anim.hoist.pulleyAngle;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a0) * pr * 0.7, Math.sin(a0) * pr * 0.7);
+      ctx.lineTo(-Math.cos(a0) * pr * 0.7, -Math.sin(a0) * pr * 0.7);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. Живой натянутый канат + вырезанный оригинальный деревянный ящик (поднимается и покачивается!)
+    {
+      const rtx = sx(SPRITE_CONFIG.ropeTop.u);
+      const rty = sy(SPRITE_CONFIG.ropeTop.v);
+      const kx = sx(anim.hoist.crateKnotU);
+      const ky = sy(anim.hoist.crateKnotV);
+
+      // Канат (тёмный контур + светлая пеньковая сердцевина)
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#3c2512';
+      ctx.lineWidth = Math.max(1.5, W * 0.0095);
+      ctx.beginPath();
+      ctx.moveTo(rtx, rty);
+      ctx.lineTo(kx, ky + H * 0.008);
+      ctx.stroke();
+      ctx.strokeStyle = '#cfb082';
+      ctx.lineWidth = Math.max(0.8, W * 0.0045);
+      ctx.beginPath();
+      ctx.moveTo(rtx, rty);
+      ctx.lineTo(kx, ky + H * 0.008);
+      ctx.stroke();
+
+      // Оригинальный ящик из storehouse-crate.webp
+      if (spriteAssets.crateReady && spriteAssets.crate) {
+        const cw = SPRITE_CONFIG.crate.wU * W;
+        const ch = SPRITE_CONFIG.crate.hV * H;
+        ctx.save();
+        ctx.translate(kx, ky);
+        ctx.rotate(anim.hoist.swayRad);
+        ctx.drawImage(
+          spriteAssets.crate,
+          -cw * SPRITE_CONFIG.crate.knotU,
+          -ch * SPRITE_CONFIG.crate.knotV,
+          cw,
+          ch
+        );
+        ctx.restore();
+      }
+    }
+
+    // 5. Плавный живой дым из каменной трубы
+    for (let i = 0; i < anim.smoke.length; i++) {
+      const p = anim.smoke[i];
+      if (p.alpha <= 0.01) continue;
+      const cx = sx(p.u), cy = sy(p.v), r = p.rU * W;
+      const gr = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.2, r * 0.1, cx, cy, r);
+      gr.addColorStop(0, 'rgba(244, 240, 230, ' + (p.alpha * 0.95).toFixed(3) + ')');
+      gr.addColorStop(0.6, 'rgba(218, 214, 206, ' + (p.alpha * 0.55).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(200, 198, 192, 0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, TAU);
+      ctx.fill();
+    }
+
+    // 6. Лёгкая игра света на ветру по 4 геральдическим знамёнам
+    if (!lowGfx) {
+      for (let i = 0; i < anim.banners.length; i++) {
+        const bn = anim.banners[i];
+        const bx = sx(bn.u), by = sy(bn.v);
+        const bw = bn.wU * W, bh = bn.hV * H;
+        ctx.fillStyle = 'rgba(255, 244, 205, ' + (0.04 + bn.shimmer * 0.12).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.ellipse(bx + bn.wave * bw * 0.12, by + bn.wave * bh * 0.14, bw * 0.36, bh * 0.24, 0.25, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    // 7. Тёплое свечение окон и распахнутых ворот в сумерках/ночью
+    if (anim.windowGlow > 0.04) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < SPRITE_CONFIG.windows.length; i++) {
+        const wn = SPRITE_CONFIG.windows[i];
+        const wx = sx(wn.u), wy = sy(wn.v), wr = wn.rU * W;
+        const gr = ctx.createRadialGradient(wx, wy, 0, wx, wy, wr);
+        gr.addColorStop(0, 'rgba(255, 218, 128, ' + (anim.windowGlow * 0.65).toFixed(3) + ')');
+        gr.addColorStop(0.55, 'rgba(255, 168, 58, ' + (anim.windowGlow * 0.28).toFixed(3) + ')');
+        gr.addColorStop(1, 'rgba(255, 140, 30, 0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.arc(wx, wy, wr, 0, TAU);
+        ctx.fill();
+      }
+      // Тёплое пятно света, льющееся на деревянный настил из ворот
+      const ds = SPRITE_CONFIG.doorSpill;
+      const dx = sx(ds.u), dy = sy(ds.v), dr = ds.rxU * W;
+      const dgr = ctx.createRadialGradient(dx, dy, 0, dx, dy, dr);
+      dgr.addColorStop(0, 'rgba(255, 198, 92, ' + (anim.windowGlow * 0.34).toFixed(3) + ')');
+      dgr.addColorStop(1, 'rgba(255, 150, 40, 0)');
+      ctx.fillStyle = dgr;
+      ctx.beginPath();
+      ctx.ellipse(dx, dy, dr, ds.ryV * H, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 8. 3 живых мерцающих факела (пламя + тёплый ореол)
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < anim.torches.length; i++) {
+      const tr = anim.torches[i];
+      const tx = sx(tr.u), ty = sy(tr.v);
+      const grR = W * (0.026 + tr.flicker * 0.012);
+      const gr = ctx.createRadialGradient(tx, ty - H * 0.006, 0, tx, ty - H * 0.006, grR);
+      gr.addColorStop(0, 'rgba(255, 224, 118, ' + tr.glowAlpha.toFixed(3) + ')');
+      gr.addColorStop(0.5, 'rgba(255, 132, 34, ' + (tr.glowAlpha * 0.45).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(255, 90, 15, 0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(tx, ty - H * 0.006, grR, 0, TAU);
+      ctx.fill();
+
+      // Язычок пламени
+      const fh = tr.flameH * H;
+      const fw = Math.max(1.2, W * 0.0085);
+      const sway = tr.swayU * W;
+      ctx.fillStyle = 'rgba(255, 165, 42, 0.78)';
+      ctx.beginPath();
+      ctx.moveTo(tx - fw, ty);
+      ctx.quadraticCurveTo(tx + sway, ty - fh * 1.35, tx + fw, ty);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 246, 175, 0.90)';
+      ctx.beginPath();
+      ctx.moveTo(tx - fw * 0.5, ty);
+      ctx.quadraticCurveTo(tx + sway * 0.6, ty - fh * 0.85, tx + fw * 0.5, ty);
+      ctx.closePath();
+      ctx.fill();
+
+      // Лёгкие поднимающиеся искры над факелами (отключены в lowGfx)
+      if (!lowGfx) {
+        for (let k = 0; k < 2; k++) {
+          const ep = ((t * 0.95 + i * 0.37 + k * 0.5) % 1);
+          const ex = tx + Math.sin(t * 5.2 + i * 2.1 + k * 3.4) * W * 0.008 * ep;
+          const ey = ty - fh * 0.8 - ep * H * 0.036;
+          const ea = Math.sin(ep * Math.PI) * (0.65 + tr.flicker * 0.25);
+          ctx.fillStyle = 'rgba(255, 226, 130, ' + ea.toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.arc(ex, ey, Math.max(0.7, W * 0.0032 * (1 - ep * 0.45)), 0, TAU);
+          ctx.fill();
+        }
+      }
+    }
+
+    // 9. 3 мягко пульсирующих фонаря (внутри арки ворот и у столбов)
+    for (let i = 0; i < anim.lanterns.length; i++) {
+      const ln = anim.lanterns[i];
+      const lx = sx(ln.u), ly = sy(ln.v), lr = ln.rU * W;
+      const gr = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr);
+      gr.addColorStop(0, 'rgba(255, 234, 148, ' + ln.glowAlpha.toFixed(3) + ')');
+      gr.addColorStop(0.5, 'rgba(255, 174, 62, ' + (ln.glowAlpha * 0.42).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(255, 140, 30, 0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(lx, ly, lr, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore();
+    return true;
+  }
+
+  // Пост-тонировочная ночная подсветка поверх синей ночной атмосферы (точно по окнам, фонарям и факелам спрайта)
+  function drawIllustratedNightLights(ctx, px, py, sc, t, lampAlpha, opts) {
+    if (!hasIllustratedSprite() || !(lampAlpha > 0.02)) return false;
+    const lowGfx = !!(opts && opts.lowGfx);
+    const W = SPRITE_CONFIG.logicalWidth * sc;
+    const H = W * SPRITE_CONFIG.aspect;
+    const x0 = px - W * SPRITE_CONFIG.anchorU;
+    const y0 = py - H * SPRITE_CONFIG.anchorV;
+    const anim = computeSpriteAnim(t, { night: lampAlpha, lamp: lampAlpha }, { lowGfx: lowGfx });
+    const sx = (u) => x0 + u * W;
+    const sy = (v) => y0 + v * H;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    // Окна и тёплый свет из распахнутых ворот
+    for (let i = 0; i < SPRITE_CONFIG.windows.length; i++) {
+      const wn = SPRITE_CONFIG.windows[i];
+      const wx = sx(wn.u), wy = sy(wn.v), wr = wn.rU * W * 1.25;
+      const gr = ctx.createRadialGradient(wx, wy, 0, wx, wy, wr);
+      gr.addColorStop(0, 'rgba(255, 224, 132, ' + (lampAlpha * 0.72).toFixed(3) + ')');
+      gr.addColorStop(0.55, 'rgba(255, 168, 56, ' + (lampAlpha * 0.30).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(255, 130, 20, 0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(wx, wy, wr, 0, TAU);
+      ctx.fill();
+    }
+    const ds = SPRITE_CONFIG.doorSpill;
+    const dx = sx(ds.u), dy = sy(ds.v), dr = ds.rxU * W * 1.2;
+    const dgr = ctx.createRadialGradient(dx, dy, 0, dx, dy, dr);
+    dgr.addColorStop(0, 'rgba(255, 204, 96, ' + (lampAlpha * 0.50).toFixed(3) + ')');
+    dgr.addColorStop(0.55, 'rgba(255, 152, 42, ' + (lampAlpha * 0.22).toFixed(3) + ')');
+    dgr.addColorStop(1, 'rgba(255, 120, 20, 0)');
+    ctx.fillStyle = dgr;
+    ctx.beginPath();
+    ctx.ellipse(dx, dy, dr, ds.ryV * H * 1.2, 0, 0, TAU);
+    ctx.fill();
+
+    // Ореолы 3 факелов
+    for (let i = 0; i < anim.torches.length; i++) {
+      const tr = anim.torches[i];
+      const tx = sx(tr.u), ty = sy(tr.v) - H * 0.008;
+      const grR = W * (0.048 + tr.flicker * 0.018);
+      const gr = ctx.createRadialGradient(tx, ty, 0, tx, ty, grR);
+      gr.addColorStop(0, 'rgba(255, 232, 136, ' + (lampAlpha * (0.62 + tr.flicker * 0.22)).toFixed(3) + ')');
+      gr.addColorStop(0.45, 'rgba(255, 142, 36, ' + (lampAlpha * 0.34).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(255, 90, 15, 0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(tx, ty, grR, 0, TAU);
+      ctx.fill();
+    }
+
+    // Ореолы 3 фонарей
+    for (let i = 0; i < anim.lanterns.length; i++) {
+      const ln = anim.lanterns[i];
+      const lx = sx(ln.u), ly = sy(ln.v), lr = ln.rU * W * 1.35;
+      const gr = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr);
+      gr.addColorStop(0, 'rgba(255, 236, 154, ' + (lampAlpha * (ln.isDoorway ? 0.72 : 0.62)).toFixed(3) + ')');
+      gr.addColorStop(0.5, 'rgba(255, 176, 62, ' + (lampAlpha * 0.30).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(255, 130, 24, 0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(lx, ly, lr, 0, TAU);
+      ctx.fill();
+    }
+
+    ctx.restore();
+    return true;
+  }
+
+  function drawSpriteIcon(ctx, s) {
+    if (!hasIllustratedSprite()) return false;
+    const pad = s * 0.06;
+    const maxW = s - pad * 2;
+    const maxH = s - pad * 2;
+    const ratio = SPRITE_CONFIG.aspect;
+    let dw = maxW, dh = dw * ratio;
+    if (dh > maxH) { dh = maxH; dw = dh / ratio; }
+    const x0 = (s - dw) * 0.5;
+    const y0 = (s - dh) * 0.52;
+    ctx.drawImage(spriteAssets.main, x0, y0, dw, dh);
+    if (spriteAssets.crateReady && spriteAssets.crate) {
+      const rtx = x0 + SPRITE_CONFIG.ropeTop.u * dw;
+      const rty = y0 + SPRITE_CONFIG.ropeTop.v * dh;
+      const kx = x0 + SPRITE_CONFIG.ropeTop.u * dw;
+      const ky = y0 + ((SPRITE_CONFIG.crate.minV + SPRITE_CONFIG.crate.maxV) * 0.5) * dh;
+      ctx.strokeStyle = '#5c3c1e';
+      ctx.lineWidth = Math.max(1, dw * 0.008);
+      ctx.beginPath(); ctx.moveTo(rtx, rty); ctx.lineTo(kx, ky + 1); ctx.stroke();
+      const cw = SPRITE_CONFIG.crate.wU * dw;
+      const ch = SPRITE_CONFIG.crate.hV * dh;
+      ctx.drawImage(spriteAssets.crate, kx - cw * SPRITE_CONFIG.crate.knotU, ky - ch * SPRITE_CONFIG.crate.knotV, cw, ch);
+    }
+    return true;
+  }
+
+  // Начинаем ленивую предзагрузку WebP в браузере (не блокирует старт страницы)
+  if (typeof window !== 'undefined' && typeof Image !== 'undefined') {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(ensureSpriteLoaded, { timeout: 1200 });
+    else setTimeout(ensureSpriteLoaded, 120);
+  }
+
   return {
     getStorehouseLayout: getStorehouseLayout,
     computeHoistState: computeHoistState,
     computePorterState: computePorterState,
     computeCourtyardLife: computeCourtyardLife,
     build: build,
-    drawAnim: drawAnim
+    drawAnim: drawAnim,
+    SPRITE_CONFIG: SPRITE_CONFIG,
+    resolveAssetUrl: resolveAssetUrl,
+    ensureSpriteLoaded: ensureSpriteLoaded,
+    hasIllustratedSprite: hasIllustratedSprite,
+    computeSpriteAnim: computeSpriteAnim,
+    drawIllustratedSprite: drawIllustratedSprite,
+    drawIllustratedNightLights: drawIllustratedNightLights,
+    drawSpriteIcon: drawSpriteIcon
   };
 });
+

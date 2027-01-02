@@ -613,10 +613,13 @@ function handleHttp(req, res) {
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); res.end('Not found'); return; }
     const ext = path.extname(file).toLowerCase();
-    res.writeHead(200, {
+    const isImg = ext === '.webp' || ext === '.png' || ext === '.jpg' || ext === '.jpeg';
+    const headers = {
       'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' ? 'no-cache' : 'public, max-age=3600'
-    });
+      'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' ? 'no-cache' : (isImg ? 'public, max-age=86400' : 'public, max-age=3600')
+    };
+    if (isImg) headers['Access-Control-Allow-Origin'] = '*';
+    res.writeHead(200, headers);
     res.end(buf);
   });
 }
